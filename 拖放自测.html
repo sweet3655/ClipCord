@@ -1,0 +1,41 @@
+﻿<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>ClipCord · 本地拖放测试</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#183446;font:16px/1.7 "Segoe UI","Microsoft YaHei",sans-serif}main{max-width:750px;margin:clamp(54px,13vh,140px) auto 36px;padding:0 24px}
+header{display:flex;align-items:center;justify-content:space-between;color:#296b67;font-size:14px}
+strong{font-size:21px;letter-spacing:.2px;color:#183446}h1{font-size:clamp(25px,4vw,36px);line-height:1.3;margin:30px 0 12px;letter-spacing:-.03em}p{margin:8px 0;color:#536675}
+#zone{margin:28px 0 16px;border:2px dashed #79a8a4;border-radius:20px;min-height:270px;background:white;display:grid;place-items:center;padding:24px;text-align:center;transition:background .15s}
+#zone.hover{border-color:#007f76;background:#ddf5ee}#zone.success{border:2px solid #218c75}
+svg{width:46px;color:#147b70}img{display:block;max-width:100%;max-height:300px;margin:auto;border-radius:8px;object-fit:contain}img[hidden]{display:none}
+#status{font-size:19px;font-weight:600;color:#0c655d;overflow-wrap:anywhere}#status.error{color:#b54930}
+section{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}button,input::file-selector-button{border:none;background:#17384c;color:white;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer;margin-right:10px}button{margin:0;background:#e1eae9;color:#214455}
+input{min-width:0;max-width:100%;font-size:14px}
+footer{margin-top:26px;padding-top:18px;border-top:1px solid #d5dfdf;font-size:14px;color:#546c76}kbd{border:1px solid #c6d0d1;background:#fff;border-radius:5px;padding:2px 6px;font:inherit}
+</style>
+<main><header><strong>ClipCord 图绳</strong><span>本地测试 · 不上传</span></header>
+<h1>把绳上的截图拖到这里</h1>
+<p>按住绳上的照片向下拖，虚线框变色后松开。默认按 Ctrl + Alt + T 展开或收起。</p>
+<div id="zone"><div><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5Q24 10 43 5M24 3V14"/><rect x="9" y="11" width="30" height="27" rx="4"/><circle cx="17" cy="20" r="2"/><path d="M10 32l9-7 5 4 5-8 9 10"/></svg>
+<img hidden alt="拖入的本地图片"><p id="status" role="status">等待图片</p><p id="info">也可以在这里按 Ctrl + V 粘贴图片</p></div></div>
+<section><input id="file" aria-label="选择一张本地图片" type="file" accept="image/*"><button id="reset">清除预览</button></section>
+<footer>本页只在浏览器中预览图片，不发送文件，也不修改原图。想测试文件路径时，右键绳上的照片，选择「复制文件路径」，点击上面的「选择文件」，在文件名栏按 <kbd>Ctrl + V</kbd> 后打开。</footer></main>
+<script>
+const zone=document.querySelector('#zone'),file=document.querySelector('#file'),img=document.querySelector('img'),icon=document.querySelector('svg'),info=document.querySelector('#info'),statusLine=document.querySelector('#status');
+let url;
+function clearPreview(){if(url)URL.revokeObjectURL(url);url=null;img.hidden=true;img.removeAttribute('src');icon.style.display='';statusLine.className='';zone.className='';file.value='';statusLine.textContent='等待图片';info.textContent='也可以在这里按 Ctrl + V 粘贴图片'}
+function show(f,method){
+ clearPreview();
+ const fail=()=>{statusLine.className='error';statusLine.textContent='无法预览这份文件';info.textContent='请换一张 PNG 或 JPG 图片重试。'};
+ if(!f||!f.type.startsWith('image/'))return fail();
+ const current=url=URL.createObjectURL(f);
+ img.onload=()=>{if(url!==current)return;zone.className='success';icon.style.display='none';img.hidden=false;statusLine.textContent=method+'成功 · '+f.name;info.textContent=img.naturalWidth+' × '+img.naturalHeight+' 像素 · '+f.size.toLocaleString()+' 字节 · '+f.type};
+ img.onerror=()=>{if(url===current)fail()};img.src=current;
+}
+window.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';zone.classList.add('hover')};window.ondragleave=e=>{if(!e.relatedTarget)zone.classList.remove('hover')};
+window.ondrop=e=>{e.preventDefault();show(e.dataTransfer.files[0],'拖放')};
+window.onpaste=e=>{if(e.clipboardData.files.length)show(e.clipboardData.files[0],'粘贴')};
+file.onchange=()=>{if(file.files[0])show(file.files[0],'选取')};document.querySelector('#reset').onclick=clearPreview;
+</script></html>

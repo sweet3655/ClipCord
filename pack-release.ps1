@@ -1,0 +1,69 @@
+﻿# Build and verify the three GitHub assets plus a SHA-256 manifest.
+# Windows PowerShell 5.1 or PowerShell 7, .NET Framework 4.8 and NSIS 3.13.
+param([string]$MakeNSIS = 'makensis.exe')
+$ErrorActionPreference = 'Stop'
+$compiler = (Get-Command $MakeNSIS -CommandType Application -ErrorAction Stop).Source
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$tag = 'v1.0.0'
+$prefix = "ClipCord-$tag"
+Push-Location $PSScriptRoot
+try {
+    & .\build-installer.ps1 -MakeNSIS $compiler
+    & .\test.ps1
+    & .\test-installer.ps1 -MakeNSIS $compiler
+
+    $root = (Get-Location).Path
+    $stage = Join-Path $root ('build\pack-' + [Guid]::NewGuid().ToString('N'))
+    $portable = Join-Path $stage 'portable'
+    $source = Join-Path $stage 'source'
+    $out = Join-Path $root "dist\$tag"
+    foreach ($folder in @($portable,$source,$out)) {
+        New-Item -Path $folder -ItemType Directory -Force | Out-Null
+    }
+    foreach ($file in @('build\ClipCord.exe','LICENSE','拖放自测.html')) {
+        Copy-Item -LiteralPath $file -Destination $portable
+    }
+    Copy-Item -LiteralPath 'docs\usage.md' -Destination (Join-Path $portable '使用说明.txt')
+
+    # Allow-list sources, never ship a local profile, trace, config or test output.
+    $files = @('.gitignore','LICENSE','README.md','build.cmd','build.ps1','test.ps1',
+               'build-installer.ps1','test-installer.ps1','pack-release.ps1','拖放自测.html',
+               'src\app.manifest','installer\ClipCord.nsi','docs\icon.png','docs\preview.png','docs\usage.md')
+    foreach ($dir in @('src','tests','tools')) {
+        foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter '*.cs' -File)) {
+            $files += "$dir\$($f.Name)"
+        }
+    }
+    foreach ($item in $files) {
+        $dest = Join-Path $source $item
+        New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+        Copy-Item -LiteralPath $item -Destination $dest
+    }
+    Copy-Item -LiteralPath "build\$prefix-Setup.exe" -Destination $out -Force
+    foreach ($kind in @('Portable','Source')) {
+        $tree = Join-Path $stage $kind
+        $archive = Join-Path $stage "$prefix-$kind.zip"
+        $expanded = Join-Path $stage "verify-$kind"
+        [IO.Compression.ZipFile]::CreateFromDirectory($tree,$archive,[IO.Compression.CompressionLevel]::Optimal,$false,[Text.Encoding]::UTF8)
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive,$expanded,[Text.Encoding]::UTF8)
+        $originals = @(Get-ChildItem -LiteralPath $tree -File -Recurse -Force)
+        $copies = @(Get-ChildItem -LiteralPath $expanded -File -Recurse -Force)
+        if (!$originals.Count -or $originals.Count -ne $copies.Count) { throw "File count mismatch in $kind" }
+        foreach ($file in $originals) {
+            $relative = $file.FullName.Substring($tree.Length + 1)
+            $test = Join-Path $expanded $relative
+            if ((Get-FileHash -LiteralPath $test).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
+                throw "Archive mismatch $relative"
+            }
+        }
+        Copy-Item -LiteralPath $archive -Destination $out -Force
+        Write-Host "$kind verified - $($copies.Count) files"
+    }
+    $checksums = foreach ($name in @("$prefix-Setup.exe","$prefix-Portable.zip","$prefix-Source.zip")) {
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $out $name)).Hash.ToLowerInvariant()
+        "$hash  $name"
+    }
+    [IO.File]::WriteAllText((Join-Path $out 'SHA256SUMS.txt'),($checksums -join [char]10)+[char]10,[Text.Encoding]::ASCII)
+    Write-Host "Release assets ready in $out"
+}
+finally { Pop-Location }
