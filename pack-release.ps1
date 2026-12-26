@@ -20,15 +20,16 @@ try {
     foreach ($folder in @($portable,$source,$out)) {
         New-Item -Path $folder -ItemType Directory -Force | Out-Null
     }
-    foreach ($file in @('build\ClipCord.exe','LICENSE','拖放自测.html')) {
+    foreach ($file in @('build\ClipCord.exe','LICENSE','drag-and-drop-test-拖放自测.html')) {
         Copy-Item -LiteralPath $file -Destination $portable
     }
-    Copy-Item -LiteralPath 'docs\usage.md' -Destination (Join-Path $portable '使用说明.txt')
+    Copy-Item -LiteralPath 'docs\usage.md' -Destination (Join-Path $portable 'USAGE.txt')
+    Copy-Item -LiteralPath 'docs\usage.zh-CN.md' -Destination (Join-Path $portable 'USAGE.zh-CN.txt')
 
     # Allow-list sources, never ship a local profile, trace, config or test output.
-    $files = @('.gitignore','LICENSE','README.md','build.cmd','build.ps1','test.ps1',
-               'build-installer.ps1','test-installer.ps1','pack-release.ps1','拖放自测.html',
-               'src\app.manifest','installer\ClipCord.nsi','docs\icon.png','docs\preview.png','docs\usage.md')
+    $files = @('.gitignore','LICENSE','README.md','README.zh-CN.md','build.cmd','build.ps1','test.ps1',
+               'build-installer.ps1','test-installer.ps1','pack-release.ps1','drag-and-drop-test-拖放自测.html',
+               'src\app.manifest','installer\ClipCord.nsi','docs\icon.png','docs\preview.png','docs\usage.md','docs\usage.zh-CN.md')
     foreach ($dir in @('src','tests','tools')) {
         foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter '*.cs' -File)) {
             $files += "$dir\$($f.Name)"

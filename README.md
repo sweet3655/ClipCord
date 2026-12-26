@@ -1,76 +1,80 @@
 <div align="center">
-  <img src="docs/icon.png" width="84" height="84" alt="ClipCord 图标">
-  <h1>ClipCord 图绳</h1>
-  <p>截图挂在屏幕上沿。横拖摆放，向下拖出原图。</p>
+  <img src="docs/icon.png" width="84" height="84" alt="ClipCord icon">
+  <h1>ClipCord</h1>
+  <p>Keep screenshots on a line at the top of your screen. Drag sideways to arrange them or down to attach the original files.</p>
   <p>Windows 10 / 11 · .NET Framework 4.8 · MIT</p>
+  <p><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
-![三张示例图片挂在屏幕上沿，绳子右端是批量回收按钮](docs/preview.png)
+![Three screenshots hanging from the line, with a Recycle Bin button on the right](docs/preview.png)
 
-写反馈、发工单时，可以先截好几张图，再按需要把它们拖进附件区。切换窗口、点到别处、清空卡片，绳子都会保持展开。默认按 **Ctrl + Alt + T** 收起或调出。
+Writing a bug report? Take a few screenshots, switch to your issue tracker, and drag each one into the attachment area. The line stays open when you switch windows, click elsewhere, or remove the last screenshot. Press **Ctrl + Alt + T** to hide it or bring it back.
 
-## 下载 v1.0.0
+## Download v1.0.0
 
-从 [v1.0.0 发布页](https://github.com/sweet3655/ClipCord/releases/tag/v1.0.0) 或下表选择一个版本。两个版本使用同一份主程序，仅运行一个实例，共用当前用户的截图、便签和设置。
-
-| 文件 | 适合 | 使用方法 |
-| --- | --- | --- |
-| [ClipCord-v1.0.0-Setup.exe](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Setup.exe) | 长期使用 | 中文向导，安装到当前用户目录。带开始菜单入口，桌面快捷方式和开机启动可选 |
-| [ClipCord-v1.0.0-Portable.zip](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Portable.zip) | 先试一下 | 解压到固定目录，双击 `ClipCord.exe` |
-
-安装或更新前，请先右键托盘图标，选择「退出 ClipCord」。当前发布包未进行数字签名，可用同一版本附带的 [SHA256SUMS.txt](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/SHA256SUMS.txt) 核对下载文件。安装版可从 Windows 设置中卸载，截图和设置会保留。
-
-## 第一次拖图
-
-1. 启动图绳，选择是否接管剪贴板图片。开启后，按 **Win + Shift + S** 截图，图片就会挂在绳上。关闭后仍会接收系统截图文件夹中的新增图片。
-2. 横向拖动调整位置。把图片向下拖出绳子，放到网页的附件区、支持文件拖放的应用或资源管理器里。拖动时按 **Esc** 可取消。
-3. 想先试试效果，可以打开随包附带的 `拖放自测.html`。页面在本地显示收到的文件名、尺寸和预览，不会上传图片。
-
-图绳以 Windows 文件拖放格式 `CF_HDROP` 交出原文件，使用复制方式。目标网站或应用必须接受文件拖放。如果只接受粘贴，单击卡片后按 **Ctrl + V**。如果只有「选择文件」，右键卡片复制文件路径，在文件名框粘贴。
-
-## 快捷操作
-
-| 操作 | 功能 |
+| Download | Getting started |
 | --- | --- |
-| Ctrl + Alt + T | 显示或收起绳子。点击托盘图标只会展开 |
-| Ctrl + Alt + S | 截图并标注，支持箭头、矩形、文字和马赛克 |
-| Ctrl + Alt + N | 把剪贴板中的文字挂成便签 |
-| 悬停 / 单击 / 双击 | 放大预览 / 复制 / 打开原图 |
-| 右键 → 置顶贴图 | 独立显示。滚轮缩放，Ctrl + 滚轮调透明度 |
-| 外部图片右键 → 取下 | 从绳子上移除，保留文件。托盘菜单的「全部取下」可保留所有文件 |
-| 右侧垃圾桶 | 确认后回收当前挂着的图片，便签和绳外文件保留 |
+| [Installer (.exe)](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Setup.exe) | Installs ClipCord for your Windows account and adds a Start menu entry (the prebuilt v1.0.0 wizard is in Simplified Chinese; building from `main` produces an English wizard). A desktop shortcut and launch at sign-in are optional. |
+| [Portable (.zip)](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Portable.zip) | Extract the ZIP to a folder you plan to keep, then double-click `ClipCord.exe`. No installation required. |
 
-## 文件和隐私
+Both downloads contain the same app and share your screenshots, notes, and settings. Only one instance can run at a time. If ClipCord is running, right-click its system tray icon and select **Quit ClipCord** before installing or updating.
 
-- 接管功能开启后，其他应用复制的纯图片也可能被保存到 `%LOCALAPPDATA%\ClipCord\Screenshots`。便签在同级 `Notes` 文件夹，设置和卡片路径在 `%APPDATA%\ClipCord`。便携版同样使用这些位置。
-- 图绳本身没有上传服务。文件由接收它的应用处理，有些聊天应用会直接发送。请等上传完成后再回收、移动或改名。
-- **取下会保留文件，回收会将对应文件送至系统回收站。** 图绳接管的副本可通过「丢弃」直接回收。批量回收可能包含系统截图文件夹中的原图，确认框会显示数量。超过绳子容量的卡片只会取下。
-- 关闭预览或移除卡片后，程序会在空闲时集中回收图片资源。单独打开的置顶贴图会保留到窗口关闭。
+The app and installer are unsigned. You can verify your download against [SHA256SUMS.txt](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/SHA256SUMS.txt) on the [release page](https://github.com/sweet3655/ClipCord/releases/tag/v1.0.0). Uninstalling from Windows Settings keeps your screenshots, notes, and preferences.
 
-更多用法见 [使用说明](docs/usage.md)。
+## Attach your first screenshot
 
-## 从源码构建
+1. On first launch, enable **Handle screenshots** to capture images from the clipboard. You can change this later in the tray menu. With it turned off, ClipCord still watches the Windows Screenshots folder for new files.
+2. Press **Win + Shift + S** and select an area. When the screenshot appears on the line, drag it sideways to position it.
+3. Drag the screenshot down and drop it into a website’s attachment area, an app that accepts files, or File Explorer. Press **Esc** during the drag to cancel.
 
-在 64 位 Windows 上，使用允许执行项目脚本的 PowerShell 进入仓库根目录。主程序使用系统中的 .NET Framework 4.8 编译器，默认生成 x86 版本。
+To try this offline, open [drag-and-drop-test-拖放自测.html](drag-and-drop-test-拖放自测.html) in your browser from the installation folder or the extracted ZIP (named `拖放自测.html` in prebuilt v1.0.0 packages). Drop a screenshot onto the page to see its name, dimensions, and preview. The page keeps the image on your computer.
+
+ClipCord uses the Windows `CF_HDROP` format to offer the original file as a copy. If a destination only accepts pasted images, click the screenshot and press **Ctrl + V** in the destination. For a file picker, right-click the screenshot, choose **Copy file path**, and paste the path into the **File name** field.
+
+## Shortcuts and controls
+
+| Action | Result |
+| --- | --- |
+| **Ctrl + Alt + T** | Show or hide the line. Clicking the tray icon only shows it. |
+| **Ctrl + Alt + S** | Capture and annotate a screenshot with arrows, rectangles, text, or pixelation. |
+| **Ctrl + Alt + N** | Hang the text currently on the clipboard as a note. |
+| Hover over a screenshot | Preview a larger image. |
+| Click or double-click | Click to copy the image. Double-click to open the original file. |
+| Right-click → **Pin on screen** | Keep a separate window on top. Scroll to zoom or hold **Ctrl** and scroll to adjust opacity. |
+| Right-click an external image → **Take down** | Remove it from the line and keep the file. To clear the entire line without deleting files, choose **Take everything down** from the tray menu. |
+| Click the Recycle Bin on the right | Review the count and confirm to recycle the pictures on the line. Notes and files off the line stay where they are. |
+
+## Files and privacy
+
+- **Clipboard capture.** When enabled, ClipCord can also save images copied from other apps. Screenshots go to `%LOCALAPPDATA%\ClipCord\Screenshots` and notes to `%LOCALAPPDATA%\ClipCord\Notes`. Settings and file paths live in `%APPDATA%\ClipCord`. The portable version uses the same locations.
+- **Uploads.** The receiving app handles the file. Some chat apps send it immediately. Wait for an upload to finish before moving, renaming, or recycling the file.
+- **Removing files.** **Take down** keeps the file. **Discard** sends a ClipCord-managed copy to the Windows Recycle Bin. Batch recycling can include original files from the Windows Screenshots folder. When the line fills up, the oldest cards come off automatically and their files stay on disk.
+- **Memory.** ClipCord releases unused image resources when idle after you close a preview or remove a card. A pinned image remains available until you close its window.
+
+See the [user guide](docs/usage.md) ([简体中文](docs/usage.zh-CN.md)) for more details.
+
+## Build from source
+
+On 64-bit Windows, open PowerShell in the repository root. The build uses the .NET Framework 4.8 compiler and targets x86 by default.
 
 ```powershell
 .\build.ps1
 .\test.ps1
 ```
 
-输出为 `build\ClipCord.exe`。`.\build.ps1 -Platform x64` 可单独构建 x64 版本。测试会创建临时样图并短暂显示预览窗口，检查图片释放、拖放、排序、显隐和预览。
+The executable is `build\ClipCord.exe`. For an x64 build, run `.\build.ps1 -Platform x64`. The tests create temporary images and briefly display preview windows to check image cleanup, file dragging, card placement, visibility, and previews.
 
-构建安装版还需要 [NSIS 3.13](https://sourceforge.net/projects/nsis/files/NSIS%203/3.13/)。若 `makensis.exe` 已在 PATH 中，可直接运行下列脚本。也可传入 `-MakeNSIS` 指定完整路径。
+To build the installer, add [NSIS 3.13](https://sourceforge.net/projects/nsis/files/NSIS%203/3.13/) to your `PATH` or pass the full path to `makensis.exe` with `-MakeNSIS`.
 
 ```powershell
 .\build-installer.ps1
 .\test-installer.ps1
 ```
 
-安装测试使用独立临时目录、测试快捷方式和专用注册表子项，不会注册正式安装版。`ClipCord-Setup-QA.exe` 仅用于测试。
+Installer tests use a temporary directory, test shortcuts, and isolated registry keys. The generated `ClipCord-Setup-QA.exe` is for testing only.
 
-运行 `.\pack-release.ps1` 会先编译并运行测试，再将安装程序、便携压缩包、源码压缩包和 SHA-256 清单输出到 `dist\v1.0.0`。脚本只生成本地文件。
+Run `.\pack-release.ps1` to build and test the app, then write the installer, portable ZIP, source ZIP, and SHA-256 manifest to `dist\v1.0.0`. Publishing is a separate step.
 
-## 来源与许可
+## Credits and license
 
-ClipCord 基于 [Pegline v1.7.0](https://github.com/2829632740/Pegline/tree/v1.7.0)（`c26706b`）独立修改。Pegline 是 [Tendedero](https://github.com/alejandrobujan/tendedero) 的 Windows 移植版。感谢 Alejandro Buján 和 liuqitao。ClipCord 沿用 [MIT 许可](LICENSE)，与上游项目独立发布。
+ClipCord is an independent adaptation of [Pegline v1.7.0](https://github.com/2829632740/Pegline/tree/v1.7.0) (`c26706b`), the Windows port of [Tendedero](https://github.com/alejandrobujan/tendedero). Thanks to Alejandro Buján and liuqitao for the original projects. ClipCord is available under the [MIT License](LICENSE).

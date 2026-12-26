@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>ClipCord · Local Drag-and-Drop Test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#183446;font:16px/1.7 "Segoe UI","Microsoft YaHei",sans-serif}main{max-width:750px;margin:clamp(48px,11vh,120px) auto 36px;padding:0 24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#296b67;font-size:14px}
+.head-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.lang-switch{display:inline-flex;border:1px solid #bfd0cf;border-radius:999px;background:#e8f0ef;padding:2px}
+.lang-switch button{margin:0;padding:4px 11px;border-radius:999px;font-size:13px;background:transparent;color:#29515e;cursor:pointer}
+.lang-switch button[aria-pressed="true"]{background:#17384c;color:#fff}
+strong{font-size:21px;letter-spacing:.2px;color:#183446}h1{font-size:clamp(25px,4vw,36px);line-height:1.3;margin:30px 0 12px;letter-spacing:-.03em}p{margin:8px 0;color:#536675}
+#zone{margin:28px 0 16px;border:2px dashed #79a8a4;border-radius:20px;min-height:270px;background:white;display:grid;place-items:center;padding:24px;text-align:center;transition:background .15s}
+#zone.hover{border-color:#007f76;background:#ddf5ee}#zone.success{border:2px solid #218c75}
+svg{width:46px;color:#147b70}img{display:block;max-width:100%;max-height:300px;margin:auto;border-radius:8px;object-fit:contain}img[hidden]{display:none}
+#status{font-size:19px;font-weight:600;color:#0c655d;overflow-wrap:anywhere}#status.error{color:#b54930}
+section{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}button,input::file-selector-button{border:none;background:#17384c;color:white;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer;margin-right:10px}button{margin:0;background:#e1eae9;color:#214455}
+input{min-width:0;max-width:100%;font-size:14px}
+footer{margin-top:26px;padding-top:18px;border-top:1px solid #d5dfdf;font-size:14px;color:#546c76}kbd{border:1px solid #c6d0d1;background:#fff;border-radius:5px;padding:2px 6px;font:inherit}
+</style>
+<main><header><strong>ClipCord</strong><div class="head-right"><span id="badge">Local test · No uploads</span><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="zh-CN" aria-pressed="false">简体中文</button></div></div></header>
+<h1 id="heading">Drop a screenshot from the line here</h1>
+<p id="lead">Drag a screenshot down from the line and release once the dashed box highlights. Press Ctrl + Alt + T to show or hide the line.</p>
+<div id="zone"><div><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5Q24 10 43 5M24 3V14"/><rect x="9" y="11" width="30" height="27" rx="4"/><circle cx="17" cy="20" r="2"/><path d="M10 32l9-7 5 4 5-8 9 10"/></svg>
+<img hidden alt="Dropped local image"><p id="status" role="status">Waiting for an image</p><p id="info">Or press Ctrl + V here to paste an image</p></div></div>
+<section><input id="file" aria-label="Choose a local image" type="file" accept="image/*"><button type="button" id="reset">Clear preview</button></section>
+<footer id="footer">This page previews images locally in your browser without sending files or modifying originals. To test file paths, right-click a screenshot on the line, choose <strong>Copy file path</strong>, click <strong>Choose File</strong> above, press <kbd>Ctrl + V</kbd> in the File name box, and open it.</footer></main>
+<script>
+const copy={
+ en:{
+  htmlLang:'en',title:'ClipCord · Local Drag-and-Drop Test',brand:'ClipCord',
+  badge:'Local test · No uploads',
+  heading:'Drop a screenshot from the line here',
+  lead:'Drag a screenshot down from the line and release once the dashed box highlights. Press Ctrl + Alt + T to show or hide the line.',
+  imgAlt:'Dropped local image',
+  waiting:'Waiting for an image',
+  pasteHint:'Or press Ctrl + V here to paste an image',
+  fileLabel:'Choose a local image',
+  reset:'Clear preview',
+  footer:'This page previews images locally in your browser without sending files or modifying originals. To test file paths, right-click a screenshot on the line, choose <strong>Copy file path</strong>, click <strong>Choose File</strong> above, press <kbd>Ctrl + V</kbd> in the File name box, and open it.',
+  failStatus:'Unable to preview this file',
+  failInfo:'Try again with a PNG or JPG image.',
+  methods:{drop:'Dropped',paste:'Pasted',pick:'Selected'},
+  statusOk:(m,name)=>m+' · '+name,
+  meta:(w,h,size,type)=>w+' × '+h+' px · '+size.toLocaleString()+' bytes · '+type
+ },
+ 'zh-CN':{
+  htmlLang:'zh-CN',title:'ClipCord · 本地拖放测试',brand:'ClipCord 图绳',
+  badge:'本地测试 · 不上传',
+  heading:'把绳上的截图拖到这里',
+  lead:'按住绳上的照片向下拖，虚线框变色后松开。默认按 Ctrl + Alt + T 展开或收起。',
+  imgAlt:'拖入的本地图片',
+  waiting:'等待图片',
+  pasteHint:'也可以在这里按 Ctrl + V 粘贴图片',
+  fileLabel:'选择一张本地图片',
+  reset:'清除预览',
+  footer:'本页只在浏览器中预览图片，不发送文件，也不修改原图。想测试文件路径时，右键绳上的照片，选择「复制文件路径」，点击上面的「选择文件」，在文件名栏按 <kbd>Ctrl + V</kbd> 后打开。',
+  failStatus:'无法预览这份文件',
+  failInfo:'请换一张 PNG 或 JPG 图片重试。',
+  methods:{drop:'拖放',paste:'粘贴',pick:'选取'},
+  statusOk:(m,name)=>m+'成功 · '+name,
+  meta:(w,h,size,type)=>w+' × '+h+' 像素 · '+size.toLocaleString()+' 字节 · '+type
+ }
+};
+const zone=document.querySelector('#zone'),file=document.querySelector('#file'),img=document.querySelector('img'),icon=document.querySelector('svg'),info=document.querySelector('#info'),statusLine=document.querySelector('#status');
+const brandEl=document.querySelector('header strong'),badgeEl=document.querySelector('#badge'),headingEl=document.querySelector('#heading'),leadEl=document.querySelector('#lead'),resetBtn=document.querySelector('#reset'),footerEl=document.querySelector('#footer');
+const langBtns=document.querySelectorAll('.lang-switch button');
+let lang='en',url,state={kind:'empty'};
+function renderState(){
+ const t=copy[lang];
+ if(state.kind==='empty'){
+  statusLine.className='';zone.className='';
+  statusLine.textContent=t.waiting;info.textContent=t.pasteHint;
+ }else if(state.kind==='error'){
+  statusLine.className='error';zone.className='';
+  statusLine.textContent=t.failStatus;info.textContent=t.failInfo;
+ }else if(state.kind==='ok'){
+  statusLine.className='';zone.className='success';
+  statusLine.textContent=t.statusOk(t.methods[state.method],state.name);
+  info.textContent=t.meta(state.w,state.h,state.size,state.type);
+ }
+}
+function applyLang(next){
+ lang=next;
+ const t=copy[lang];
+ document.documentElement.lang=t.htmlLang;
+ document.title=t.title;
+ brandEl.textContent=t.brand;
+ badgeEl.textContent=t.badge;
+ headingEl.textContent=t.heading;
+ leadEl.textContent=t.lead;
+ img.alt=t.imgAlt;
+ file.setAttribute('aria-label',t.fileLabel);
+ resetBtn.textContent=t.reset;
+ footerEl.innerHTML=t.footer;
+ langBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===lang)));
+ renderState();
+}
+function clearPreview(){
+ if(url)URL.revokeObjectURL(url);url=null;
+ img.hidden=true;img.removeAttribute('src');icon.style.display='';
+ file.value='';state={kind:'empty'};renderState();
+}
+function show(f,method){
+ clearPreview();
+ const fail=()=>{state={kind:'error'};renderState()};
+ if(!f||!f.type.startsWith('image/'))return fail();
+ const current=url=URL.createObjectURL(f);
+ img.onload=()=>{
+  if(url!==current)return;
+  icon.style.display='none';img.hidden=false;
+  state={kind:'ok',method,name:f.name,w:img.naturalWidth,h:img.naturalHeight,size:f.size,type:f.type};
+  renderState();
+ };
+ img.onerror=()=>{if(url===current)fail()};
+ img.src=current;
+}
+langBtns.forEach(b=>{b.onclick=()=>applyLang(b.dataset.lang)});
+window.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';zone.classList.add('hover')};
+window.ondragleave=e=>{if(!e.relatedTarget)zone.classList.remove('hover')};
+window.ondrop=e=>{e.preventDefault();show(e.dataTransfer.files[0],'drop')};
+window.onpaste=e=>{if(e.clipboardData.files.length)show(e.clipboardData.files[0],'paste')};
+file.onchange=()=>{if(file.files[0])show(file.files[0],'pick')};
+resetBtn.onclick=clearPreview;
+applyLang('en');
+</script></html>

@@ -5,16 +5,16 @@ $ErrorActionPreference = 'Stop'
 $compiler = (Get-Command $MakeNSIS -CommandType Application -ErrorAction Stop).Source
 $id = [Guid]::NewGuid().ToString('N')
 $root = Join-Path ([IO.Path]::GetTempPath()) ("ClipCord-Setup-" + $id)
-$folder = Join-Path $root '应用 文件'
-$menu = Join-Path $root '开始菜单.lnk'
-$desk = Join-Path $root '桌面.lnk'
+$folder = Join-Path $root 'ClipCord App'
+$menu = Join-Path $root 'Start Menu.lnk'
+$desk = Join-Path $root 'Desktop.lnk'
 $bin = Join-Path $folder 'ClipCord.exe'
 $uninstall = Join-Path $folder 'Uninstall.exe'
 $key = "HKCU:\Software\ClipCord-SetupTests\$id"
 $arp = "$key\Uninstall"
 $login = "$key\Run"
 $foreign = '"C:\Portable\ClipCord.exe"'
-$keep = Join-Path $folder '自己保存的文件.txt'
+$keep = Join-Path $folder 'user-saved-file.txt'
 $launcher = New-Object -ComObject WScript.Shell
 
 function Assert-ClipCordSetup([bool]$condition, [string]$reason) {
@@ -69,13 +69,14 @@ try {
     $info = Get-ItemProperty -LiteralPath $arp
     Assert-ClipCordSetup ($info.InstallLocation -eq $folder -and $info.DisplayVersion -eq '1.0.0' -and $info.UninstallString -eq ('"' + $uninstall + '"')) 'uninstall details'
     Assert-ClipCordSetup ((Get-FileHash -LiteralPath $bin).Hash -eq (Get-FileHash -LiteralPath 'build\ClipCord.exe').Hash) 'changed exe'
-    Assert-ClipCordSetup ((Get-FileHash -LiteralPath (Join-Path $folder '使用说明.txt')).Hash -eq (Get-FileHash -LiteralPath 'docs\usage.md').Hash) 'documentation'
-    foreach ($name in @('LICENSE','拖放自测.html')) {
+    Assert-ClipCordSetup ((Get-FileHash -LiteralPath (Join-Path $folder 'USAGE.txt')).Hash -eq (Get-FileHash -LiteralPath 'docs\usage.md').Hash) 'documentation (en)'
+    Assert-ClipCordSetup ((Get-FileHash -LiteralPath (Join-Path $folder 'USAGE.zh-CN.txt')).Hash -eq (Get-FileHash -LiteralPath 'docs\usage.zh-CN.md').Hash) 'documentation (zh-CN)'
+    foreach ($name in @('LICENSE','drag-and-drop-test-拖放自测.html')) {
         Assert-ClipCordSetup ((Get-FileHash -LiteralPath (Join-Path $folder $name)).Hash -eq (Get-FileHash -LiteralPath $name).Hash) $name
     }
     Assert-ClipCordSetup ((Test-Path -LiteralPath $menu) -and $launcher.CreateShortcut($menu).TargetPath -eq $bin) 'start link'
     Assert-ClipCordSetup (!(Test-Path -LiteralPath $desk) -and !(Get-ClipCordTestRun)) 'default startup and desktop'
-    Write-Host 'PASS clean installation into Chinese path, registry, start link, exact binaries and optional items off.'
+    Write-Host 'PASS clean installation into path with spaces, registry, start link, exact binaries and optional items off.'
 
     Set-ClipCordTestLink $desk $bin
     Set-ClipCordTestRun $foreign
@@ -99,7 +100,7 @@ try {
 }
 finally {
     # Only the exact, generated paths of this test are eligible for cleanup.
-    foreach ($path in @($menu,$desk,$bin,$uninstall,$keep,(Join-Path $folder 'LICENSE'),(Join-Path $folder '使用说明.txt'),(Join-Path $folder '拖放自测.html'))) {
+    foreach ($path in @($menu,$desk,$bin,$uninstall,$keep,(Join-Path $folder 'LICENSE'),(Join-Path $folder 'USAGE.txt'),(Join-Path $folder 'USAGE.zh-CN.txt'),(Join-Path $folder 'drag-and-drop-test-拖放自测.html'))) {
         if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
     }
     foreach ($path in @($folder,$root)) {

@@ -1,64 +1,66 @@
-﻿# ClipCord 图绳 v1.0.0
+﻿**English** · [简体中文](usage.zh-CN.md)
 
-一根挂在 Windows 屏幕上沿的截图绳。把照片横着拖到合适的位置，向下拖出就能把原图当作文件交给网页或应用。ClipCord 自身没有网络上传服务。
+# ClipCord v1.0.0
 
-## 选择版本
+A screenshot line anchored at the top of your Windows screen. Drag thumbnails sideways to organize them, or drag down to hand the original file to a webpage or app. ClipCord has no online upload service of its own.
 
-两个版本都使用同一份 ClipCord.exe。安装后不会额外常驻更新服务。两版共用当前用户的截图、便签和设置，一次只能运行一个实例。
+## Choose an edition
 
-- **安装版**　双击 ClipCord-v1.0.0-Setup.exe，按中文向导操作。程序安装到 %LOCALAPPDATA%\Programs\ClipCord，仅供当前用户使用。可从开始菜单搜索「ClipCord 图绳」，也能在向导中选择桌面快捷方式和登录时启动。首次安装默认不勾选这两项。安装和卸载均无需管理员权限。
-- **便携版**　解压 ClipCord-v1.0.0-Portable.zip，双击 ClipCord.exe。移动程序前先退出。如果启用了开机启动，移动后请在新位置重新开启。
-- **切换和更新**　先保存正在编辑的图片，再右键托盘里的图绳图标，选择「退出 ClipCord」。如已设置开机启动，安装向导会沿用选择并将原启动项指向安装版，可取消勾选。重复运行安装包即可覆盖更新。安装程序不会删除其他位置的便携版。
-- **卸载安装版**　从 Windows 设置的「应用」中找到 ClipCord 图绳并卸载。仅移除安装的程序文件、仍指向它的快捷方式和启动项。截图、便签和个人设置保留，便携版仍可使用。
+Both editions run the exact same `ClipCord.exe`, install no background updater, share your screenshots, notes, and settings for the current Windows user, and allow only one running instance at a time.
 
-## 第一次用
+- **Installer** — Double-click `ClipCord-v1.0.0-Setup.exe` and follow the setup wizard (the prebuilt v1.0.0 wizard is in Simplified Chinese; building from `main` produces an English wizard). ClipCord installs to `%LOCALAPPDATA%\Programs\ClipCord` for your account only and adds a Start menu entry. A desktop shortcut and launch at sign-in are optional and unchecked on first install. Neither installing nor uninstalling requires administrator rights.
+- **Portable** — Extract `ClipCord-v1.0.0-Portable.zip` and double-click `ClipCord.exe`. Quit the app before moving its folder. If launch at sign-in is enabled, turn it back on from the new location after moving.
+- **Switching and updating** — Save any screenshot you are editing, then right-click the ClipCord tray icon and choose **Quit ClipCord**. If launch at sign-in was enabled, the installer keeps that preference and updates the startup entry to point to the installed copy (you can uncheck it). Run a newer installer over the existing install to update. The installer never removes portable copies in other folders.
+- **Uninstalling the installer edition** — Find ClipCord in Windows Settings → **Apps** and uninstall it. Only the installed program files, shortcuts pointing to them, and the installer's startup entry are removed. Screenshots, notes, and personal settings stay intact, and portable copies continue to work.
 
-1. 支持 Windows 10 / 11，依赖 .NET Framework 4.8。主程序和安装包均未数字签名。请确认来源并按本机安全策略运行。
-2. 首次启动时选择是否接管剪贴板图片。选择「是」即可接收 Win + Shift + S 的纯图片截图。开启后，来自其他应用的纯图片也可能被存入本地。右键托盘图标可以随时关闭「接管截图」。
-3. 按 Win + Shift + S，框选需要的部分。绳子会展开并保持显示，切换窗口、鼠标离开、拖动结束、清空图片时都不会自动收起。若关闭剪贴板接管，仍会收集 Windows 系统截图文件夹里的新增图片。也可按 Ctrl + Alt + S，框选、标注后保存上绳。
-4. 打开同包的「拖放自测.html」，将照片从绳上向下拖到页面松手。看到预览和文件名即表明浏览器收到文件。本页没有上传接口，也不保存预览。不要使用敏感图片进行测试。
+## Getting started
 
-原版 Pegline 与本程序使用独立目录。建议一次只运行其中一个，以免快捷键冲突及重复接收。
+1. Requires Windows 10 or 11 with .NET Framework 4.8. Both the app and installer are unsigned — verify the download source and follow your local security policy.
+2. On first launch, choose whether to handle clipboard images. Choose **Yes** to capture raw images from **Win + Shift + S**. When enabled, images copied from other apps may also be saved locally. You can toggle **Handle screenshots** anytime from the tray icon menu.
+3. Press **Win + Shift + S** and select a region. The line expands and stays open — switching windows, moving the mouse away, finishing a drag, or clearing all cards will not auto-hide it. Even with clipboard handling turned off, ClipCord still collects new images saved to the Windows Screenshots folder. You can also press **Ctrl + Alt + S** to capture, annotate, and hang an image directly on the line.
+4. Open [drag-and-drop-test-拖放自测.html](../drag-and-drop-test-拖放自测.html) (named `拖放自测.html` in prebuilt v1.0.0 packages) in a browser, then drag a screenshot down from the line and drop it onto the page. Seeing the preview and filename confirms your browser received the file. The page has no upload endpoint and never saves previews. Do not test with sensitive images.
 
-## 常用操作
+The original Pegline uses separate data folders. Avoid running both at the same time to prevent shortcut conflicts and duplicate captures.
 
-| 操作 | 效果 |
+## Everyday controls
+
+| Action | Result |
 | --- | --- |
-| Ctrl + Alt + T | 切换显示和收起。只有此快捷键会收起绳子；右键托盘 → 绳子显隐快捷键，能换成别的组合 |
-| 单击托盘图标或新截图 | 展开绳子。已展开时单击图标不会收起。全屏程序前台时新截图不会强制展开 |
-| 横向拖动图片 | 沿绳摆放，其他照片自动让位。按横向比例保存位置，跨屏或图片增多时会避让 |
-| 按住图片向下拖 | 绳子暂时让开，拖到附件区或聊天窗口后松手。需要时可再往上拖到页面顶部 |
-| 拖动中按 Esc | 取消，保留图片 |
-| Ctrl + Alt + S | 调起截图和标注，支持箭头、矩形、文字、马赛克 |
-| Ctrl + Alt + N | 把剪贴板里的文字挂成便签 |
-| 单击 / 双击 / 悬停 | 复制图片 / 打开 / 预览 |
-| 右键 → 置顶贴图 | 在绳外显示一个独立参考窗口。拖动移动，滚轮缩放，Ctrl + 滚轮调透明度。关闭贴图不删文件 |
-| 右键 → 复制文件路径（上传对话框） | 在网站点「选择文件」，在系统对话框的「文件名」栏按 Ctrl + V，回车 |
-| 点击照片上的 × | 回收程序接管的副本。外部原图会先要求确认 |
-| 点击绳右侧垃圾桶 | 确认后只回收当前绳上的图片，包含外部原图。便签及绳外文件不在批次中 |
-| 右键托盘 → 全部取下 | 隐藏全部卡片并保留文件 |
-| 右键托盘 → 开机启动 / 退出 | 自行决定是否随系统启动，退出后不再后台运行 |
+| **Ctrl + Alt + T** | Show or hide the line. This is the only shortcut that hides it; right-click the tray icon → **Show/hide shortcut** to pick another key combo. |
+| Click the tray icon or take a screenshot | Expand the line. Clicking the tray icon does not hide an already-open line. New screenshots will not force-expand over a fullscreen foreground app. |
+| Drag a thumbnail sideways | Rearrange along the line while other cards make room. Positions are saved as horizontal ratios and adapt across displays or as items are added. |
+| Drag a thumbnail down | The line steps aside so you can drop into an attachment box or chat window. Drag back toward the top edge if needed. |
+| Press **Esc** while dragging | Cancel the drag and keep the image on the line. |
+| **Ctrl + Alt + S** | Capture and annotate a screenshot with arrows, rectangles, text, and mosaic pixelation. |
+| **Ctrl + Alt + N** | Hang the text currently on your clipboard as a sticky note. |
+| Click / Double-click / Hover | Copy image / Open original file / Enlarge preview. |
+| Right-click → **Pin on screen** | Open a standalone floating reference window. Drag to move, scroll to zoom, and **Ctrl + scroll** to adjust opacity. Closing the pin keeps the file. |
+| Right-click → **Copy file path** | Click **Choose File** on a website, press **Ctrl + V** in the system dialog's **File name** box, and press Enter. |
+| Click **×** on a card | Recycle a ClipCord-managed copy. External originals ask for confirmation first. |
+| Click the Recycle Bin on the right | Confirm to recycle only the images currently hanging on the line, including external originals. Notes and off-line files are not included. |
+| Right-click tray → **Take everything down** | Clear all cards from the line while keeping every file on disk. |
+| Right-click tray → **Open at login** / **Quit ClipCord** | Control whether ClipCord launches when you sign in, or quit background execution completely. |
 
-## 上传时要注意
+## Upload tips
 
-- 程序以 Windows 文件拖放格式 CF_HDROP 提供一张原图，使用复制语义。拖到资源管理器也是复制。单独的右键「保存到桌面」仍会移动接管的文件。
-- 目标必须允许文件拖放，并接受对应的扩展名、大小及权限级别。网页空白区域可能将图片打开为新页面，请尽量对准附件区域。有些应用收到文件后会立刻发送。只拖到你信任的目标，不要在上传完成前删除、改名、移动或编辑文件。
-- 只支持粘贴的应用可单击照片后按 Ctrl + V。只支持「选择文件」的网站可使用菜单中的「复制文件路径」。不要把本地路径粘贴到聊天正文。
-- 全屏程序可能阻止自动展开。可手动按显隐快捷键；若与其他应用冲突，可从托盘菜单里更换。普通权限程序可能无法拖到以管理员身份运行的窗口。
+- ClipCord offers the original file using Windows `CF_HDROP` with copy semantics. Dragging to File Explorer also copies. Right-click → **Save to Desktop** still moves a ClipCord-managed file.
+- The destination must accept file drops as well as the file's extension, size, and privilege level. Dropping onto an empty region of a webpage may open the image as a new tab — aim for the attachment drop zone. Some chat apps send immediately on drop. Only drag to trusted targets, and wait until upload completes before deleting, renaming, moving, or editing the file.
+- For paste-only apps, click a card and press **Ctrl + V**. For file-picker-only websites, use **Copy file path** from the context menu instead of pasting a local path into chat text.
+- Fullscreen apps may suppress auto-expand; press the show/hide shortcut manually or rebind it in the tray menu if it conflicts with another app. A standard-privilege ClipCord process cannot drag into a window running as Administrator.
 
-## 存储和隐私
+## Storage and privacy
 
-- 剪贴板截图保存在 %LOCALAPPDATA%\ClipCord\Screenshots，便签放在同级 Notes 文件夹。配置和绳上图片路径保存在 %APPDATA%\ClipCord。
-- 绳上按屏幕可用宽度通常显示 3 至 12 个项目，超过容量的卡片会取下，文件不会自动清理。Windows 若另存了一份截图，该文件可能独立存在。程序尽量保留最先上绳的文件，以免浏览器延后读取时路径失效。
-- 回收调用系统回收站服务，具体可恢复性取决于磁盘和 Windows 设置。重要原图请先备份。删除绳上图片不会撤回已经送到其他应用的文件。
-- 默认关闭全屏飞入和掉落特效。绳子展开但静止后停止逐帧动画，隐藏时还会停止鼠标和图片编辑轮询。主绳粗细 1.7 个逻辑像素，适配显示缩放。大图检测和去重逐块处理。可在托盘菜单按喜好切换特效及音效。
+- Clipboard captures are saved to `%LOCALAPPDATA%\ClipCord\Screenshots`, notes to the sibling `Notes` folder, and settings and line card paths to `%APPDATA%\ClipCord`.
+- Depending on usable screen width, the line typically holds 3 to 12 items. Overflowing cards are taken down automatically without deleting their files. If Windows saves a separate screenshot copy, that file may exist independently. ClipCord favors keeping earlier cards available longer so delayed browser reads do not lose their source path.
+- Recycling invokes the Windows Recycle Bin service; recoverability depends on your drive and Windows settings. Back up important originals. Removing an image from the line does not recall a file already delivered to another app.
+- Fullscreen flight and drop animations are disabled by default. When open and idle, frame-by-frame animation stops; when hidden, mouse and image-editor polling also pause. The main line is 1.7 logical pixels thick and DPI-aware. Large-image inspection and deduplication run in chunks. Effects and sounds can be toggled in the tray menu.
 
-## 内存管理
+## Memory management
 
-- 删除或取下照片后，卡片完成退场动画即解除图片引用。停止操作约 2 到 6 秒后再看任务管理器。连续操作会合并清理，拖动和打开照片菜单期间会推迟清理。程序没有定时清空工作集。
-- 剪贴板中的 PNG 按需解码，标注窗口复用同一份原图。保存标注后，为识别 Windows 延迟另存的副本，只在内存中保留图像尺寸和最多 48 KiB 的颜色样本，约 10 秒后移除。
-- 置顶贴图是独立窗口。取下对应卡片后仍可查看贴图，关闭贴图才会释放这份图像。程序、界面和运行库仍会占用内存，空绳的占用不一定回到系统休眠时的数值。
+- Once a removed or taken-down card finishes its exit animation, image references are cleared. Wait about 2 to 6 seconds after stopping interactions before checking Task Manager. Consecutive actions coalesce cleanup, and cleanup pauses while dragging or while a card menu is open. ClipCord does not periodically empty its working set.
+- Clipboard PNGs decode on demand, and the annotation editor reuses the same source image. After saving markup, only the image dimensions and up to 48 KiB of color samples stay in memory for about 10 seconds to detect delayed Windows-saved duplicates.
+- A pinned photo is an independent window. Taking down its card on the line keeps the pin visible; closing the pin window releases that image. The app, UI, and .NET runtime still consume memory, so an empty line may not return to idle suspended usage.
 
-## 开源许可
+## License
 
-基于 Pegline v1.7.0 修改，上游为 Tendedero。沿用 MIT 许可，完整版权声明见同目录 LICENSE。
+Adapted from Pegline v1.7.0 (upstream: Tendedero). Released under the MIT License; see [LICENSE](../LICENSE) (included as `LICENSE` in installed and portable builds).
