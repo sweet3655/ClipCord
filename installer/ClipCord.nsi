@@ -48,8 +48,6 @@ ShowUninstDetails nevershow
 !endif
 
 Name "${NAME}"
-Caption "Install ${NAME} v${VERSION}"
-UninstallCaption "Uninstall ${NAME}"
 InstallDir "${BASE}"
 BrandingText "ClipCord  v${VERSION}"
 VIProductVersion "${VERSION}.0"
@@ -73,16 +71,143 @@ Var LinkTarget
 
 Page custom Options OptionsLeave
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TITLE "ClipCord is installed"
-!define MUI_FINISHPAGE_TEXT "Open ClipCord from the Start menu to show its icon in the notification area.$\r$\n$\r$\nPress Win + Shift + S to take a screenshot, then drag it down into a webpage or app that accepts files.$\r$\n$\r$\nPress Ctrl + Alt + T to show or hide the line."
+!define MUI_FINISHPAGE_TITLE "$(STR_FINISH_TITLE)"
+!define MUI_FINISHPAGE_TEXT "$(STR_FINISH_TEXT)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "Launch ClipCord now"
+!define MUI_FINISHPAGE_RUN_TEXT "$(STR_FINISH_RUN)"
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 !insertmacro MUI_PAGE_FINISH
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "This removes the installed app, its shortcuts, and its startup entry. Your screenshots, notes, settings, and any portable copy elsewhere are kept."
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "$(STR_UNINSTALL_CONFIRM)"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Spanish"
+!insertmacro MUI_LANGUAGE "SimpChinese"
+
+LangString STR_CAPTION ${LANG_ENGLISH} "Install ${NAME} v${VERSION}"
+LangString STR_CAPTION ${LANG_SPANISH} "Instalar ${NAME} v${VERSION}"
+LangString STR_CAPTION ${LANG_SIMPCHINESE} "安装 ${NAME} 图绳 v${VERSION}"
+
+LangString STR_UNCAPTION ${LANG_ENGLISH} "Uninstall ${NAME}"
+LangString STR_UNCAPTION ${LANG_SPANISH} "Desinstalar ${NAME}"
+LangString STR_UNCAPTION ${LANG_SIMPCHINESE} "卸载 ${NAME} 图绳"
+
+Caption "$(STR_CAPTION)"
+UninstallCaption "$(STR_UNCAPTION)"
+
+LangString STR_FINISH_TITLE ${LANG_ENGLISH} "ClipCord is installed"
+LangString STR_FINISH_TITLE ${LANG_SPANISH} "ClipCord está instalado"
+LangString STR_FINISH_TITLE ${LANG_SIMPCHINESE} "图绳已安装"
+
+LangString STR_FINISH_TEXT ${LANG_ENGLISH} "Open ClipCord from the Start menu to show its icon in the notification area.$\r$\n$\r$\nPress Win + Shift + S to take a screenshot, then drag it down into a webpage or app that accepts files.$\r$\n$\r$\nPress Ctrl + Alt + T to show or hide the line."
+LangString STR_FINISH_TEXT ${LANG_SPANISH} "Abre ClipCord desde el menú Inicio para ver su icono en el área de notificación.$\r$\n$\r$\nPulsa Win + Mayús + S para hacer una captura y arrástrala hacia abajo a una web o aplicación que acepte archivos.$\r$\n$\r$\nPulsa Ctrl + Alt + T para mostrar u ocultar la cuerda."
+LangString STR_FINISH_TEXT ${LANG_SIMPCHINESE} "从开始菜单打开 ClipCord，托盘里就会出现图绳图标。$\r$\n$\r$\n按 Win + Shift + S 截图，向下拖动照片可交给支持文件拖放的网页或应用。$\r$\n$\r$\n默认按 Ctrl + Alt + T 显示或收起绳子。"
+
+LangString STR_FINISH_RUN ${LANG_ENGLISH} "Launch ClipCord now"
+LangString STR_FINISH_RUN ${LANG_SPANISH} "Abrir ClipCord ahora"
+LangString STR_FINISH_RUN ${LANG_SIMPCHINESE} "立即启动图绳"
+
+LangString STR_UNINSTALL_CONFIRM ${LANG_ENGLISH} "This removes the installed app, its shortcuts, and its startup entry. Your screenshots, notes, settings, and any portable copy elsewhere are kept."
+LangString STR_UNINSTALL_CONFIRM ${LANG_SPANISH} "Se quitará la aplicación instalada, sus accesos directos y su entrada de inicio. Tus capturas, notas, ajustes y cualquier copia portátil se conservan."
+LangString STR_UNINSTALL_CONFIRM ${LANG_SIMPCHINESE} "将移除安装版、对应的快捷方式和开机启动项。你的截图、便签、设置和其他位置的便携版都会保留。"
+
+LangString STR_LOCK_RUNNING ${LANG_ENGLISH} "ClipCord is running.$\r$\nSave any annotations, right-click the ClipCord tray icon, choose 'Quit ClipCord', and click Retry."
+LangString STR_LOCK_RUNNING ${LANG_SPANISH} "ClipCord está en ejecución.$\r$\nGuarda tus anotaciones, haz clic derecho en el icono de ClipCord en la bandeja, elige 'Salir de ClipCord' y pulsa Reintentar."
+LangString STR_LOCK_RUNNING ${LANG_SIMPCHINESE} "图绳正在运行。$\r$\n请先保存标注，右键托盘里的图绳图标，选择「退出 ClipCord」，然后点「重试」。"
+
+LangString STR_REQ_WIN ${LANG_ENGLISH} "ClipCord requires Windows 10 or later and .NET Framework 4.8. Please update your system and try again."
+LangString STR_REQ_WIN ${LANG_SPANISH} "ClipCord requiere Windows 10 o posterior y .NET Framework 4.8. Actualiza tu sistema e inténtalo de nuevo."
+LangString STR_REQ_WIN ${LANG_SIMPCHINESE} "图绳需要 Windows 10 或更新版本以及 .NET Framework 4.8。请更新系统后重试。"
+
+LangString STR_NEWER_VER ${LANG_ENGLISH} "A newer version of ClipCord is already installed. Please use a newer installer."
+LangString STR_NEWER_VER ${LANG_SPANISH} "Ya hay instalada una versión más reciente de ClipCord. Usa un instalador más nuevo."
+LangString STR_NEWER_VER ${LANG_SIMPCHINESE} "已安装更新版本的图绳。请使用更新的安装包。"
+
+LangString STR_OPT_TITLE ${LANG_ENGLISH} "Install ClipCord v${VERSION}"
+LangString STR_OPT_TITLE ${LANG_SPANISH} "Instalar ClipCord v${VERSION}"
+LangString STR_OPT_TITLE ${LANG_SIMPCHINESE} "安装 ClipCord 图绳 v${VERSION}"
+
+LangString STR_OPT_SUBTITLE ${LANG_ENGLISH} "Installs for your Windows account only and adds a Start menu entry."
+LangString STR_OPT_SUBTITLE ${LANG_SPANISH} "Se instala solo para tu cuenta de Windows y añade un acceso en el menú Inicio."
+LangString STR_OPT_SUBTITLE ${LANG_SIMPCHINESE} "仅为当前用户安装，并在开始菜单中添加 ClipCord。"
+
+LangString STR_OPT_DESC1 ${LANG_ENGLISH} "Keep screenshots on a top-edge line; drag down to attach."
+LangString STR_OPT_DESC1 ${LANG_SPANISH} "Cuelga tus capturas arriba y arrástralas para adjuntar."
+LangString STR_OPT_DESC1 ${LANG_SIMPCHINESE} "截图后挂在屏幕上沿，随手拖到网页或应用。"
+
+LangString STR_OPT_DESC2 ${LANG_ENGLISH} "Both editions share your screenshots, notes, and settings."
+LangString STR_OPT_DESC2 ${LANG_SPANISH} "Ambas ediciones comparten capturas, notas y ajustes."
+LangString STR_OPT_DESC2 ${LANG_SIMPCHINESE} "安装版与便携版共用本机的截图、便签和设置。"
+
+LangString STR_OPT_LOC ${LANG_ENGLISH} "Install location"
+LangString STR_OPT_LOC ${LANG_SPANISH} "Ubicación de instalación"
+LangString STR_OPT_LOC ${LANG_SIMPCHINESE} "安装位置"
+
+LangString STR_OPT_DESK ${LANG_ENGLISH} "Create a desktop shortcut"
+LangString STR_OPT_DESK ${LANG_SPANISH} "Crear acceso directo en el Escritorio"
+LangString STR_OPT_DESK ${LANG_SIMPCHINESE} "在桌面创建快捷方式"
+
+LangString STR_OPT_LOGIN ${LANG_ENGLISH} "Launch ClipCord when signing in to Windows"
+LangString STR_OPT_LOGIN ${LANG_SPANISH} "Abrir ClipCord al iniciar sesión en Windows"
+LangString STR_OPT_LOGIN ${LANG_SIMPCHINESE} "登录 Windows 时启动安装版图绳"
+
+LangString STR_OPT_LOGIN_KEPT ${LANG_ENGLISH} "Another startup entry with the same name already exists and will be kept"
+LangString STR_OPT_LOGIN_KEPT ${LANG_SPANISH} "Ya existe otra entrada de inicio con el mismo nombre y se conservará"
+LangString STR_OPT_LOGIN_KEPT ${LANG_SIMPCHINESE} "已存在其他同名启动项，将保留原设置"
+
+LangString STR_OPT_NOTE ${LANG_ENGLISH} "If ClipCord is running, quit it from the tray icon first. Uninstalling keeps your screenshots and settings."
+LangString STR_OPT_NOTE ${LANG_SPANISH} "Si ClipCord está abierto, sal desde el icono de la bandeja primero. Desinstalar conserva tus capturas y ajustes."
+LangString STR_OPT_NOTE ${LANG_SIMPCHINESE} "如果图绳正在运行，请先从托盘退出。卸载会保留你的截图和设置。"
+
+LangString STR_LINK_DESC ${LANG_ENGLISH} "Open ClipCord"
+LangString STR_LINK_DESC ${LANG_SPANISH} "Abrir ClipCord"
+LangString STR_LINK_DESC ${LANG_SIMPCHINESE} "打开 ClipCord"
+
+LangString STR_LINK_ERR ${LANG_ENGLISH} "Could not create the shortcut. You can open ClipCord from the install folder.$\r$\n$LinkPath"
+LangString STR_LINK_ERR ${LANG_SPANISH} "No se pudo crear el acceso directo. Puedes abrir ClipCord desde la carpeta de instalación.$\r$\n$LinkPath"
+LangString STR_LINK_ERR ${LANG_SIMPCHINESE} "未能创建快捷方式。可从安装目录打开图绳。$\r$\n$LinkPath"
+
+LangString STR_LINK_EXISTS ${LANG_ENGLISH} "A shortcut with the same name already exists and was kept. The installed app is in $INSTDIR."
+LangString STR_LINK_EXISTS ${LANG_SPANISH} "Ya existe un acceso directo con el mismo nombre y se conservó. La app instalada está en $INSTDIR."
+LangString STR_LINK_EXISTS ${LANG_SIMPCHINESE} "已有同名快捷方式，已为你保留。安装版位于 $INSTDIR。"
+
+LangString STR_FILE_COLLISION ${LANG_ENGLISH} "A file with the same name already exists in the target folder. Installation stopped to avoid overwriting. Check $INSTDIR."
+LangString STR_FILE_COLLISION ${LANG_SPANISH} "Ya existe un archivo con el mismo nombre en la carpeta de destino. Se detuvo la instalación para no sobrescribirlo. Revisa $INSTDIR."
+LangString STR_FILE_COLLISION ${LANG_SIMPCHINESE} "目标中已有同名文件，已停止安装以免覆盖。请先检查 $INSTDIR。"
+
+LangString STR_INSTALL_FAIL ${LANG_ENGLISH} "Could not complete installation. Make sure the install location is writable and try again."
+LangString STR_INSTALL_FAIL ${LANG_SPANISH} "No se pudo completar la instalación. Asegúrate de tener permisos de escritura e inténtalo de nuevo."
+LangString STR_INSTALL_FAIL ${LANG_SIMPCHINESE} "未能完成安装。请确认安装位置可写，然后重试。"
+
+LangString STR_UNINSTALL_VERIFY ${LANG_ENGLISH} "Could not verify ClipCord's install location. No files were removed."
+LangString STR_UNINSTALL_VERIFY ${LANG_SPANISH} "No se pudo verificar la ubicación de instalación de ClipCord. No se eliminó ningún archivo."
+LangString STR_UNINSTALL_VERIFY ${LANG_SIMPCHINESE} "未能核对图绳的安装位置。没有移除任何文件。"
+
+LangString STR_UNINSTALL_INUSE ${LANG_ENGLISH} "ClipCord files are still in use. Quit ClipCord and try again."
+LangString STR_UNINSTALL_INUSE ${LANG_SPANISH} "Los archivos de ClipCord siguen en uso. Sal de ClipCord e inténtalo de nuevo."
+LangString STR_UNINSTALL_INUSE ${LANG_SIMPCHINESE} "图绳文件仍被占用。请先退出图绳，然后重试。"
+
+; Match the Windows display language to Simplified Chinese or Spanish, defaulting to English.
+!macro SelectSystemLanguage PREFIX
+Function ${PREFIX}SelectLanguage
+  System::Call 'kernel32::GetUserDefaultUILanguage() i.r0'
+  IntOp $1 $0 & 0x3FF
+  IntOp $2 $0 >> 10
+  ${If} $1 = 4
+  ${AndIf} $2 = 2
+    StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
+  ${ElseIf} $1 = 4
+  ${AndIf} $2 = 4
+    StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
+  ${ElseIf} $1 = 10
+    StrCpy $LANGUAGE ${LANG_SPANISH}
+  ${Else}
+    StrCpy $LANGUAGE ${LANG_ENGLISH}
+  ${EndIf}
+FunctionEnd
+!macroend
+!insertmacro SelectSystemLanguage ""
+!insertmacro SelectSystemLanguage "un."
 
 ; A real IShellLink lookup prevents uninstalling another shortcut that
 ; happens to have the same name. Never follow or execute a shortcut.
@@ -122,7 +247,7 @@ FunctionEnd
     ${If} $0 P<> 0
       System::Call 'kernel32::CloseHandle(p r0)'
     ${EndIf}
-    MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "ClipCord is running.$\r$\nSave any annotations, right-click the ClipCord tray icon, choose 'Quit ClipCord', and click Retry." /SD IDCANCEL IDRETRY retryLock
+    MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "$(STR_LOCK_RUNNING)" /SD IDCANCEL IDRETRY retryLock
     SetErrorLevel 32
     Quit
   ${EndIf}
@@ -130,12 +255,13 @@ FunctionEnd
 !macroend
 
 Function .onInit
+  Call SelectLanguage
   SetShellVarContext current
   StrCpy $INSTDIR "${BASE}"
   ReadRegDWORD $0 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" "Release"
   ${IfNot} ${AtLeastWin10}
   ${OrIf} $0 < 528040
-    MessageBox MB_OK|MB_ICONSTOP "ClipCord requires Windows 10 or later and .NET Framework 4.8. Please update your system and try again." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "$(STR_REQ_WIN)" /SD IDOK
     SetErrorLevel 3
     Quit
   ${EndIf}
@@ -143,7 +269,7 @@ Function .onInit
   ${If} $0 != ""
     ${VersionCompare} "$0" "${VERSION}" $1
     ${If} $1 = 1
-      MessageBox MB_OK|MB_ICONSTOP "A newer version of ClipCord is already installed. Please use a newer installer." /SD IDOK
+      MessageBox MB_OK|MB_ICONSTOP "$(STR_NEWER_VER)" /SD IDOK
       SetErrorLevel 4
       Quit
     ${EndIf}
@@ -175,7 +301,7 @@ Function .onInit
 FunctionEnd
 
 Function Options
-  !insertmacro MUI_HEADER_TEXT "Install ClipCord v${VERSION}" "Installs for your Windows account only and adds a Start menu entry."
+  !insertmacro MUI_HEADER_TEXT "$(STR_OPT_TITLE)" "$(STR_OPT_SUBTITLE)"
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
@@ -184,26 +310,26 @@ Function Options
   ${NSD_CreateIcon} 0 3u 24u 24u ""
   Pop $0
   ${NSD_SetIconFromInstaller} $0 $IconHandle
-  ${NSD_CreateLabel} 32u 3u -32u 12u "Keep screenshots on a top-edge line; drag down to attach."
+  ${NSD_CreateLabel} 32u 2u -32u 16u "$(STR_OPT_DESC1)"
   Pop $0
-  ${NSD_CreateLabel} 32u 17u -32u 12u "Both editions share your screenshots, notes, and settings."
+  ${NSD_CreateLabel} 32u 19u -32u 16u "$(STR_OPT_DESC2)"
   Pop $0
-  ${NSD_CreateLabel} 0 38u 100% 11u "Install location"
+  ${NSD_CreateLabel} 0 38u 100% 11u "$(STR_OPT_LOC)"
   Pop $0
   ${NSD_CreateText} 0 51u 100% 15u "$INSTDIR"
   Pop $0
   SendMessage $0 ${EM_SETREADONLY} 1 0
-  ${NSD_CreateCheckbox} 0 76u 100% 13u "Create a desktop shortcut"
+  ${NSD_CreateCheckbox} 0 76u 100% 13u "$(STR_OPT_DESK)"
   Pop $DesktopBox
   ${NSD_SetState} $DesktopBox $DesktopState
-  ${NSD_CreateCheckbox} 0 94u 100% 13u "Launch ClipCord when signing in to Windows"
+  ${NSD_CreateCheckbox} 0 94u 100% 13u "$(STR_OPT_LOGIN)"
   Pop $LoginBox
   ${NSD_SetState} $LoginBox $LoginState
   ${If} $LoginKnown = 0
     EnableWindow $LoginBox 0
-    ${NSD_SetText} $LoginBox "Another startup entry with the same name already exists and will be kept"
+    ${NSD_SetText} $LoginBox "$(STR_OPT_LOGIN_KEPT)"
   ${EndIf}
-  ${NSD_CreateLabel} 0 116u 100% 22u "If ClipCord is running, quit it from the tray icon first. Uninstalling keeps your screenshots and settings."
+  ${NSD_CreateLabel} 0 116u 100% 22u "$(STR_OPT_NOTE)"
   Pop $0
   nsDialogs::Show
   ${NSD_FreeIcon} $IconHandle
@@ -229,12 +355,12 @@ FunctionEnd
   ${IfNot} ${FileExists} "$LinkPath"
   ${OrIf} $LinkTarget == "$INSTDIR\${EXE}"
     ClearErrors
-    CreateShortcut "$LinkPath" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0 SW_SHOWNORMAL "" "Open ClipCord"
+    CreateShortcut "$LinkPath" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0 SW_SHOWNORMAL "" "$(STR_LINK_DESC)"
     ${If} ${Errors}
-      MessageBox MB_OK|MB_ICONEXCLAMATION "Could not create the shortcut. You can open ClipCord from the install folder.$\r$\n$LinkPath" /SD IDOK
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(STR_LINK_ERR)" /SD IDOK
     ${EndIf}
   ${Else}
-    MessageBox MB_OK|MB_ICONINFORMATION "A shortcut with the same name already exists and was kept. The installed app is in $INSTDIR." /SD IDOK
+    MessageBox MB_OK|MB_ICONINFORMATION "$(STR_LINK_EXISTS)" /SD IDOK
   ${EndIf}
 !macroend
 
@@ -249,7 +375,7 @@ Section "ClipCord"
     ${OrIf} ${FileExists} "$INSTDIR\USAGE.txt"
     ${OrIf} ${FileExists} "$INSTDIR\USAGE.zh-CN.txt"
     ${OrIf} ${FileExists} "$INSTDIR\drag-and-drop-test-拖放自测.html"
-      MessageBox MB_OK|MB_ICONSTOP "A file with the same name already exists in the target folder. Installation stopped to avoid overwriting. Check $INSTDIR." /SD IDOK
+      MessageBox MB_OK|MB_ICONSTOP "$(STR_FILE_COLLISION)" /SD IDOK
       SetErrorLevel 5
       Quit
     ${EndIf}
@@ -295,18 +421,19 @@ Section "ClipCord"
   System::Call 'kernel32::CloseHandle(p $AppMutex)'
   Goto success
   failed:
-    MessageBox MB_OK|MB_ICONSTOP "Could not complete installation. Make sure the install location is writable and try again." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "$(STR_INSTALL_FAIL)" /SD IDOK
     SetErrorLevel 6
     Quit
   success:
 SectionEnd
 
 Function un.onInit
+  Call un.SelectLanguage
   SetShellVarContext current
   ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
   ${If} $INSTDIR != "${BASE}"
   ${OrIf} $0 != "$INSTDIR"
-    MessageBox MB_OK|MB_ICONSTOP "Could not verify ClipCord's install location. No files were removed." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "$(STR_UNINSTALL_VERIFY)" /SD IDOK
     SetErrorLevel 5
     Quit
   ${EndIf}
@@ -337,7 +464,7 @@ Section "Uninstall"
   SetAutoClose true
   Goto success
   failed:
-    MessageBox MB_OK|MB_ICONSTOP "ClipCord files are still in use. Quit ClipCord and try again." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "$(STR_UNINSTALL_INUSE)" /SD IDOK
     SetErrorLevel 6
     Quit
   success:

@@ -14,7 +14,7 @@ Writing a bug report? Take a few screenshots, switch to your issue tracker, and 
 
 | Download | Getting started |
 | --- | --- |
-| [Installer (.exe)](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Setup.exe) | Installs ClipCord for your Windows account and adds a Start menu entry (the prebuilt v1.0.0 wizard is in Simplified Chinese; building from `main` produces an English wizard). A desktop shortcut and launch at sign-in are optional. |
+| [Installer (.exe)](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Setup.exe) | Matches your Windows display language (English, Spanish, or Simplified Chinese; defaults to English), installs ClipCord for your Windows account, and adds a Start menu entry. A desktop shortcut and launch at sign-in are optional. |
 | [Portable (.zip)](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Portable.zip) | Extract the ZIP to a folder you plan to keep, then double-click `ClipCord.exe`. No installation required. |
 
 Both downloads contain the same app and share your screenshots, notes, and settings. Only one instance can run at a time. If ClipCord is running, right-click its system tray icon and select **Quit ClipCord** before installing or updating.
@@ -27,7 +27,7 @@ The app and installer are unsigned. You can verify your download against [SHA256
 2. Press **Win + Shift + S** and select an area. When the screenshot appears on the line, drag it sideways to position it.
 3. Drag the screenshot down and drop it into a website’s attachment area, an app that accepts files, or File Explorer. Press **Esc** during the drag to cancel.
 
-To try this offline, open [drag-and-drop-test-拖放自测.html](drag-and-drop-test-拖放自测.html) in your browser from the installation folder or the extracted ZIP (named `拖放自测.html` in prebuilt v1.0.0 packages). Drop a screenshot onto the page to see its name, dimensions, and preview. The page keeps the image on your computer.
+To try this offline, open [drag-and-drop-test-拖放自测.html](drag-and-drop-test-拖放自测.html) in your browser from the installation folder or the extracted ZIP. Drop a screenshot onto the page to see its name, dimensions, and preview. The page keeps the image on your computer.
 
 ClipCord uses the Windows `CF_HDROP` format to offer the original file as a copy. If a destination only accepts pasted images, click the screenshot and press **Ctrl + V** in the destination. For a file picker, right-click the screenshot, choose **Copy file path**, and paste the path into the **File name** field.
 

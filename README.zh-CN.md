@@ -16,7 +16,7 @@
 
 | 文件 | 适合 | 使用方法 |
 | --- | --- | --- |
-| [ClipCord-v1.0.0-Setup.exe](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Setup.exe) | 长期使用 | 安装到当前用户目录，带开始菜单入口，桌面快捷方式和开机启动可选（v1.0.0 预构建版为中文向导，当前源码已改为英文向导） |
+| [ClipCord-v1.0.0-Setup.exe](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Setup.exe) | 长期使用 | 自动匹配系统显示语言（支持英文、西班牙语、简体中文，默认英文），安装到当前用户目录，带开始菜单入口，桌面快捷方式和开机启动可选 |
 | [ClipCord-v1.0.0-Portable.zip](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Portable.zip) | 先试一下 | 解压到固定目录，双击 `ClipCord.exe` |
 
 安装或更新前，请先右键托盘图标，选择「退出 ClipCord」。当前发布包未进行数字签名，可用同一版本附带的 [SHA256SUMS.txt](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/SHA256SUMS.txt) 核对下载文件。安装版可从 Windows 设置中卸载，截图和设置会保留。
@@ -25,7 +25,7 @@
 
 1. 启动图绳，选择是否接管剪贴板图片。开启后，按 **Win + Shift + S** 截图，图片就会挂在绳上。关闭后仍会接收系统截图文件夹中的新增图片。
 2. 横向拖动调整位置。把图片向下拖出绳子，放到网页的附件区、支持文件拖放的应用或资源管理器里。拖动时按 **Esc** 可取消。
-3. 想先试试效果，可以在浏览器中打开仓库或随包附带的 [drag-and-drop-test-拖放自测.html](drag-and-drop-test-拖放自测.html)（v1.0.0 预构建包中名为 `拖放自测.html`）。页面在本地显示收到的文件名、尺寸和预览，不会上传图片。
+3. 想先试试效果，可以在浏览器中打开随包附带的 [drag-and-drop-test-拖放自测.html](drag-and-drop-test-拖放自测.html)。页面在本地显示收到的文件名、尺寸和预览，不会上传图片。
 
 图绳以 Windows 文件拖放格式 `CF_HDROP` 交出原文件，使用复制方式。目标网站或应用必须接受文件拖放。如果只接受粘贴，单击卡片后按 **Ctrl + V**。如果只有「选择文件」，右键卡片复制文件路径，在文件名框粘贴。
 
