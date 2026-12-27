@@ -7,7 +7,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using Forms = System.Windows.Forms;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// The capture lifting off the screen and flying up to the line. It turns
     /// into the hanging card on the way: it shrinks, tilts into place and

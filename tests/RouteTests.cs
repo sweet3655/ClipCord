@@ -1,4 +1,4 @@
-﻿#if TEST_CLIPCORD
+﻿#if TEST_CORDSHELF
 using System;
 using System.IO;
 using System.Linq;
@@ -10,7 +10,7 @@ using System.Windows.Threading;
 using System.Diagnostics;
 using Forms = System.Windows.Forms;
 
-namespace ClipCord
+namespace CordShelf
 {
     static class RouteTests
     {
@@ -28,7 +28,7 @@ namespace ClipCord
             Dispatcher.PushFrame(frame);
         }
 
-        static void CheckDrop(string path)
+        internal static void CheckDrop(string path)
         {
             var data = DragRoute.FilePayload(path);
             var fmt = new FORMATETC { cfFormat = 15, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL };
@@ -46,8 +46,8 @@ namespace ClipCord
             var forms = new Forms.DataObject((object)data);
             var paths = forms.GetData(Forms.DataFormats.FileDrop) as string[];
             Check(paths != null && paths.Length == 1 && paths[0] == path,"Windows Forms cannot read FileDrop");
-            Check((int)DragRoute.Effects==1 && File.Exists(path),"copy-only");
-            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None)) {}
+            Check((int)DragRoute.Effects==1 && (File.Exists(path) || Directory.Exists(path)),"copy-only");
+            if (File.Exists(path)) using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None)) {}
             Console.WriteLine("PASS Windows shell CF_HDROP and WinForms FileDrop read the same one Unicode file. Copy-only, no lock.");
         }
 

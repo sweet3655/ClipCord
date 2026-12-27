@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-namespace ClipCord
+namespace CordShelf
 {
     // WIC stores pixel buffers outside the managed heap. A large capture can
     // leave a tiny wrapper that the CLR otherwise need not collect for a while.

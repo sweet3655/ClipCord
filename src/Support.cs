@@ -5,7 +5,7 @@ using System.IO;
 using System.Media;
 using Microsoft.Win32;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// Tiny three-language helper. The app has a handful of strings, so a
     /// resource file setup would be more ceremony than content.
@@ -21,10 +21,10 @@ namespace ClipCord
         }
     }
 
-    /// Set CLIPCORD_TRACE=1, or create %APPDATA%\ClipCord\trace.on, to log gestures to %APPDATA%\ClipCord\trace.log.
+    /// Set CORDSHELF_TRACE=1, or create %APPDATA%\CordShelf\trace.on, to log gestures to %APPDATA%\CordShelf\trace.log.
     static class Trace
     {
-        static readonly bool on = Environment.GetEnvironmentVariable("CLIPCORD_TRACE") == "1"
+        static readonly bool on = Environment.GetEnvironmentVariable("CORDSHELF_TRACE") == "1"
                                   || File.Exists(Path.Combine(Settings.Dir, "trace.on"));
 
         public static void Write(string message)
@@ -40,18 +40,49 @@ namespace ClipCord
         }
     }
 
-    /// Settings live in a plain key=value file under %APPDATA%\ClipCord.
+    /// Settings live in a plain key=value file under %APPDATA%\CordShelf.
     static class Settings
     {
-#if TEST_CLIPCORD
-        public static readonly string Dir = Path.Combine(Path.GetTempPath(), "ClipCord-test-" + Guid.NewGuid().ToString("N"));
+#if TEST_CORDSHELF
+        public static readonly string Dir = Path.Combine(Path.GetTempPath(), "CordShelf-test-" + Guid.NewGuid().ToString("N"));
+        public static readonly string LocalDir = Dir;
+        internal static readonly string PreviousLocalDir = Path.Combine(Dir, "previous");
 #else
         public static readonly string Dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipCord");
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CordShelf");
+        public static readonly string LocalDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CordShelf");
+        internal static readonly string PreviousLocalDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipCord");
 #endif
         static readonly string file = Path.Combine(Dir, "settings.ini");
         static readonly string peggedFile = Path.Combine(Dir, "pegged.txt");
         static Dictionary<string, string> values;
+
+        static Settings()
+        {
+#if !TEST_CORDSHELF
+            ImportProfile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipCord"), Dir);
+#endif
+        }
+
+        // Leave the old profile and absolute paths intact. Only import missing
+        // settings and card records. Never copy screenshots or linked folders.
+        internal static void ImportProfile(string previous, string destination)
+        {
+            foreach (var name in new[] { "settings.ini", "pegged.txt" })
+            {
+                string from = Path.Combine(previous, name), to = Path.Combine(destination, name);
+                if (File.Exists(to) || !File.Exists(from)) continue;
+                try
+                {
+                    Directory.CreateDirectory(destination);
+                    File.Copy(from, to, false);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
 
         static Dictionary<string, string> Values
         {
@@ -129,14 +160,14 @@ namespace ClipCord
             get
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
-                    return key != null && key.GetValue("ClipCord") != null;
+                    return key != null && key.GetValue("CordShelf") != null;
             }
             set
             {
                 using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
-                    if (value) key.SetValue("ClipCord", "\"" + System.Reflection.Assembly.GetEntryAssembly().Location + "\"");
-                    else key.DeleteValue("ClipCord", false);
+                    if (value) key.SetValue("CordShelf", "\"" + System.Reflection.Assembly.GetEntryAssembly().Location + "\"");
+                    else key.DeleteValue("CordShelf", false);
                 }
             }
         }

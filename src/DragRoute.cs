@@ -3,17 +3,25 @@ using System.Collections.Specialized;
 using System.IO;
 using System.Windows;
 
-namespace ClipCord
+namespace CordShelf
 {
     static class DragRoute
     {
         // OLE Copy, including Explorer on the same volume. No implicit move.
         public const DragDropEffects Effects = DragDropEffects.Copy;
 
+        public static DataObject PathPayload(string path)
+        {
+            var data = new DataObject();
+            data.SetText(Path.GetFullPath(path), TextDataFormat.UnicodeText);
+            return data;
+        }
+
         public static DataObject FilePayload(string file)
         {
             string fullPath = Path.GetFullPath(file);
-            if (!File.Exists(fullPath)) throw new FileNotFoundException("Screenshot not found", fullPath);
+            if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
+                throw new FileNotFoundException("File or folder not found", fullPath);
             // Only CF_HDROP. Offering the same bitmap as text, HTML, URL or
             // DIB as well can cause duplicate inserts or plain file links.
             var data = new DataObject();

@@ -9,9 +9,11 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.VisualBasic.FileIO;
 
-namespace ClipCord
+namespace CordShelf
 {
-    /// One screenshot hanging on the line.
+    enum CardKind { Picture, Note, File, Folder }
+
+    /// Manual file and folder cards are references, even for image files.
     class Pegged
     {
         static readonly Random rnd = new Random();
@@ -29,14 +31,20 @@ namespace ClipCord
         /// Seconds in a row the file has been missing, as the timer saw it.
         public int MissingTicks;
 
-        /// A sticky note rather than a picture.
-        public bool IsNote { get { return Notes.IsNote(Path); } }
+        public readonly CardKind Kind;
+        public bool IsNote { get { return Kind == CardKind.Note; } }
+        public bool IsReference { get { return Kind == CardKind.File || Kind == CardKind.Folder; } }
+        public bool Exists { get { return Kind == CardKind.Folder ? Directory.Exists(Path) : File.Exists(Path); } }
 
         public Pegged(string path, BitmapSource thumb)
+            : this(path, thumb, Notes.IsNote(path) ? CardKind.Note : CardKind.Picture) { }
+
+        public Pegged(string path, BitmapSource thumb, CardKind kind)
         {
+            Kind = kind;
             Path = path;
             Thumb = thumb;
-            LastWrite = SafeWriteTime(path);
+            if (!IsReference) LastWrite = SafeWriteTime(path);
         }
 
         public static DateTime SafeWriteTime(string path)
@@ -81,12 +89,7 @@ namespace ClipCord
         readonly DispatcherTimer editTimer = new DispatcherTimer();
 
 
-#if TEST_CLIPCORD
-        public static readonly string InboxFolder = System.IO.Path.Combine(Settings.Dir, "Screenshots");
-#else
-        public static readonly string InboxFolder = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipCord", "Screenshots");
-#endif
+        public static readonly string InboxFolder = Path.Combine(Settings.LocalDir, "Screenshots");
 
         internal Window DialogOwner { get; set; }
 
@@ -129,6 +132,40 @@ namespace ClipCord
             var thumb = LoadThumb(path);
             if (thumb == null) return Guid.Empty;
             var item = new Pegged(path, thumb) { Flying = flying };
+            Add(item, quietly);
+            return item.Id;
+        }
+
+        // Only keep a path and a small rendered label. No directory enumeration,
+        // content reads, file copies or shell thumbnail handlers.
+        public int HangPaths(IEnumerable<string> paths)
+        {
+            int added = 0;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string input in paths)
+            {
+                if (added >= MaxItems) break;
+                var path = FileCard.Normalize(input);
+                if (path == null || !seen.Add(path)) continue;
+                var existing = Items.FirstOrDefault(i => !i.Falling && SamePath(i.Path, path));
+                if (existing != null && existing.IsReference && existing.Exists) continue;
+                var item = FileCard.Create(path);
+                if (item == null) continue;
+                if (existing != null)
+                {
+                    // A manually added screenshot must no longer be recyclable.
+                    // Use a fresh id so even a pending batch cannot touch it.
+                    item.Spot = existing.Spot;
+                    Drop(existing.Id, true);
+                }
+                Add(item, added > 0);
+                added++;
+            }
+            return added;
+        }
+
+        void Add(Pegged item, bool quietly)
+        {
             Items.Add(item);
             // A full line lets the oldest photo fall off the far end.
             while (LiveCount > MaxItems)
@@ -139,7 +176,6 @@ namespace ClipCord
             Save();
             if (!quietly && SoundOn) Sounds.Tink();
             Notify();
-            return item.Id;
         }
 
         /// The capture has reached the line: the real card takes over.
@@ -184,7 +220,7 @@ namespace ClipCord
         /// Photos whose file was deleted or moved away fall off by themselves.
         public void Prune()
         {
-            foreach (var item in Items.Where(i => !i.Falling && !File.Exists(i.Path)).ToList())
+            foreach (var item in Items.Where(i => !i.Falling && !i.Exists).ToList())
                 Drop(item.Id, true);
         }
 
@@ -196,16 +232,24 @@ namespace ClipCord
         {
             foreach (var item in Items.Where(i => !i.Falling).ToList())
             {
-                if (File.Exists(item.Path)) item.MissingTicks = 0;
+                if (item.Exists) item.MissingTicks = 0;
                 else if (++item.MissingTicks >= 2) Drop(item.Id, true);
             }
         }
 
         // Actions on one photo
 
+        // A card can move to another monitor. Keep enough pixels for the
+        // highest connected DPI, including a little headroom for the spring.
+        static int CardPixels()
+        {
+            double scale = System.Windows.Forms.Screen.AllScreens.Max(screen => Screens.ScaleOf(screen));
+            return Math.Min(336, (int)Math.Ceiling((Layout.CardWidth - 14) * 1.1 * scale));
+        }
+
         static BitmapSource LoadThumb(string path)
         {
-            return Notes.IsNote(path) ? Notes.Thumb(path) : Thumbnails.Load(path, 336);
+            return Notes.IsNote(path) ? Notes.Thumb(path) : Thumbnails.Load(path, CardPixels());
         }
 
         /// A note in another colour: saved with the note, redrawn at once.
@@ -241,13 +285,26 @@ namespace ClipCord
         public void CopyPath(Guid id)
         {
             var item = Find(id);
-            if (item == null || !File.Exists(item.Path)) { Prune(); return; }
+            if (item == null || item.Falling || !item.Exists) { Prune(); return; }
             try
             {
-                var data = new DataObject();
-                data.SetText(System.IO.Path.GetFullPath(item.Path), TextDataFormat.UnicodeText);
-                ClipboardCatcher.IgnoreNext();
+                var data = DragRoute.PathPayload(item.Path);
                 PutOnClipboard(data);
+                Copied(id);
+            }
+            catch (Exception) { System.Media.SystemSounds.Beep.Play(); }
+        }
+
+        public void CopyFile(Guid id)
+        {
+            var item = Find(id);
+            if (item == null || item.Falling || !item.IsReference) return;
+            if (!item.Exists) { Prune(); return; }
+            try
+            {
+                var data = DragRoute.FilePayload(item.Path);
+                PutOnClipboard(data);
+                Copied(id);
             }
             catch (Exception) { System.Media.SystemSounds.Beep.Play(); }
         }
@@ -255,7 +312,8 @@ namespace ClipCord
         public void Copy(Guid id)
         {
             var item = Find(id);
-            if (item == null) return;
+            if (item == null || item.Falling) return;
+            if (item.IsReference) { CopyPath(id); return; }
             try
             {
                 var data = new DataObject();
@@ -282,6 +340,11 @@ namespace ClipCord
                 System.Media.SystemSounds.Beep.Play();
                 return;
             }
+            Copied(id);
+        }
+
+        void Copied(Guid id)
+        {
             CopiedId = id;
             Notify();
             After(1.2, delegate
@@ -291,7 +354,7 @@ namespace ClipCord
         }
 
         /// Puts the copy on the clipboard, then flushes it so it outlives
-        /// ClipCord. Clipboard history and other watchers open the clipboard
+        /// CordShelf. Clipboard history and other watchers open the clipboard
         /// the moment it changes, so the flush often loses that race; the
         /// copy is already there by then, so the flush is simply tried again
         /// a little later instead of setting the clipboard again, which would
@@ -330,7 +393,9 @@ namespace ClipCord
         public void Open(Guid id)
         {
             var item = Find(id);
-            if (item == null) return;
+            if (item == null || item.Falling || !item.Exists) { Prune(); return; }
+            // Never execute an arbitrary dropped file on double click.
+            if (item.Kind == CardKind.File) { Reveal(id); return; }
             try { Process.Start(new ProcessStartInfo(item.Path) { UseShellExecute = true }); }
             catch (Exception) { System.Media.SystemSounds.Beep.Play(); }
         }
@@ -340,6 +405,7 @@ namespace ClipCord
         {
             var item = Find(id);
             if (item == null || item.Falling) return;
+            if (item.IsReference) { Drop(id); return; }
             try
             {
                 if (File.Exists(item.Path))
@@ -353,7 +419,7 @@ namespace ClipCord
                     "No se ha podido reciclar el archivo:",
                     "未能移入回收站，文件保留在以下位置：")
                     + Environment.NewLine + item.Path + Environment.NewLine + ex.Message,
-                    "ClipCord", MessageBoxButton.OK, MessageBoxImage.Information);
+                    "CordShelf", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             Drop(id, true);
@@ -374,12 +440,13 @@ namespace ClipCord
         {
             var item = Find(id);
             if (item == null || item.Falling) return;
+            if (item.IsReference) { Drop(id); return; }
             if (IsOwn(id)) { Trash(id); return; }
             string file = item.Path;
             var stamp = Pegged.SafeWriteTime(file);
             if (Prompts.Show(DialogOwner, Loc.L("Recycle this original file?", "¿Reciclar este archivo original?",
                 "将这张原图移到回收站？只想从绳上移除可右键选择「取下」。") + Environment.NewLine + file,
-                "ClipCord", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes &&
+                "CordShelf", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes &&
                 item.Path == file && Pegged.SafeWriteTime(file) == stamp) Trash(id);
         }
 
@@ -388,19 +455,19 @@ namespace ClipCord
             if (IsOwn(id)) Trash(id); else Drop(id);
         }
 
-        /// Files ClipCord made itself, caught screenshots and notes: discarding
+        /// Files CordShelf made itself, caught screenshots and notes: discarding
         /// them sends them to the Recycle Bin instead of leaving them behind.
         public bool IsOwn(Guid id)
         {
             var item = Find(id);
-            return item != null && (InInbox(item.Path) || item.IsNote);
+            return item != null && !item.IsReference && (InInbox(item.Path) || item.IsNote);
         }
 
         /// Keep a caught screenshot by moving it to the Desktop.
         public void SaveToDesktop(Guid id)
         {
             var item = Find(id);
-            if (item == null) return;
+            if (item == null || item.Falling || !IsOwn(id)) return;
             string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             try
             {
@@ -428,7 +495,7 @@ namespace ClipCord
         public void Markup(Guid id)
         {
             var item = Find(id);
-            if (item == null) return;
+            if (item == null || item.IsReference || item.Falling) return;
             if (item.IsNote)
             {
                 // Saving in Notepad redraws the note on the line.
@@ -448,13 +515,14 @@ namespace ClipCord
         {
             var item = Find(id);
             if (item == null) return;
-            Process.Start("explorer.exe", "/select,\"" + item.Path + "\"");
+            try { Process.Start("explorer.exe", "/select,\"" + item.Path + "\""); }
+            catch (Exception) { System.Media.SystemSounds.Beep.Play(); }
         }
 
         void ReloadEdited()
         {
             bool changed = false;
-            foreach (var item in Items.Where(i => !i.Falling))
+            foreach (var item in Items.Where(i => !i.Falling && !i.IsReference))
             {
                 var stamp = Pegged.SafeWriteTime(item.Path);
                 if (stamp == item.LastWrite || stamp == DateTime.MinValue) continue;
@@ -470,7 +538,7 @@ namespace ClipCord
 
         public Pegged[] HangingPictures()
         {
-            return Items.Where(i => !i.Falling && !i.IsNote && File.Exists(i.Path)).ToArray();
+            return Items.Where(i => !i.Falling && i.Kind == CardKind.Picture && i.Exists).ToArray();
         }
 
         // Freeze both ids and file paths before showing the confirmation dialog.
@@ -486,11 +554,11 @@ namespace ClipCord
             try
             {
                 string prompt = string.Format(Loc.L(
-                    "Recycle {0} hanging pictures, including {1} originals outside ClipCord? Notes and other files stay. Wait for uploads to finish.",
+                    "Recycle {0} hanging pictures, including {1} originals outside CordShelf? Notes and other files stay. Wait for uploads to finish.",
                     "¿Mover {0} imágenes a la papelera, incluidos {1} originales externos? Espera a que terminen las subidas.",
-                    "将绳上的 {0} 张图片移到回收站？其中包含 {1} 张来自系统截图文件夹等位置的原图。\n\n便签和绳外文件会保留。请先等上传完成。"),
+                    "将绳上的 {0} 张截图移到回收站？其中包含 {1} 张来自系统截图文件夹等位置的原图。\n\n手动挂上的文件、文件夹和便签都会保留。请先等上传完成。"),
                     batch.Length, outside);
-                if (Prompts.Show(DialogOwner, prompt, "ClipCord", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                if (Prompts.Show(DialogOwner, prompt, "CordShelf", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                         MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 foreach (var entry in batch)
                 {
@@ -506,7 +574,9 @@ namespace ClipCord
 
         void Save()
         {
-            Settings.Pegged = Items.Where(i => !i.Falling).Select(i => i.Path +
+            // The empty first field makes old versions skip references safely.
+            Settings.Pegged = Items.Where(i => !i.Falling).Select(i =>
+                (i.IsReference ? "|" + i.Kind + "|" : "") + i.Path +
                 (i.Spot.HasValue ? "|" + i.Spot.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : "")).ToArray();
         }
 
@@ -518,17 +588,30 @@ namespace ClipCord
             foreach (var row in Settings.Pegged)
             {
                 string[] parts = row.Split('|');
+                if (parts.Length >= 3 && parts[0].Length == 0)
+                {
+                    var reference = FileCard.Create(parts[2]);
+                    if (reference == null || reference.Kind.ToString() != parts[1]) continue;
+                    if (parts.Length == 4) RestoreSpot(reference, parts[3]);
+                    Items.Add(reference);
+                    continue;
+                }
                 string path = parts[0];
                 if (!File.Exists(path)) continue;
                 var thumb = LoadThumb(path);
                 if (thumb == null) continue;
                 var item = new Pegged(path, thumb);
-                double x;
-                if (parts.Length == 2 && double.TryParse(parts[1], System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture, out x) && x >= 0 && x <= 1) item.Spot = x;
+                if (parts.Length == 2) RestoreSpot(item, parts[1]);
                 Items.Add(item);
             }
 
+        }
+
+        static void RestoreSpot(Pegged item, string value)
+        {
+            double x;
+            if (double.TryParse(value, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out x) && x >= 0 && x <= 1) item.Spot = x;
         }
 
         static bool SamePath(string a, string b)
@@ -561,28 +644,39 @@ namespace ClipCord
         /// of 0 loads it at full size.
         public static BitmapSource Load(string path, int maxPixels)
         {
+            return Load(path, maxPixels, maxPixels > 0 ? PixelSizeOf(path) : new Size(0, 0));
+        }
+
+        public static BitmapSource Load(string path, int maxPixels, Size size)
+        {
+            if (maxPixels > 0 && (size.Width <= 0 || size.Height <= 0)) return null;
             try
             {
-                var size = maxPixels > 0 ? PixelSizeOf(path) : new Size(0, 0);
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 {
                     if (fs.Length == 0) return null;
-                    var img = new BitmapImage();
-                    img.BeginInit();
-                    img.CacheOption = BitmapCacheOption.OnLoad;
-                    img.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-                    img.StreamSource = fs;
-                    if (maxPixels > 0 && (size.Width > maxPixels || size.Height > maxPixels))
-                    {
-                        if (size.Width >= size.Height) img.DecodePixelWidth = maxPixels;
-                        else img.DecodePixelHeight = maxPixels;
-                    }
-                    img.EndInit();
+                    var img = Decode(fs, maxPixels, size, BitmapCacheOption.OnLoad);
                     img.Freeze();
                     return img;
                 }
             }
             catch (Exception) { return null; }
+        }
+
+        internal static BitmapImage Decode(Stream source, int maxPixels, Size size, BitmapCacheOption cache)
+        {
+            var img = new BitmapImage();
+            img.BeginInit();
+            img.CacheOption = cache;
+            img.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            img.StreamSource = source;
+            if (maxPixels > 0 && (size.Width > maxPixels || size.Height > maxPixels))
+            {
+                if (size.Width >= size.Height) img.DecodePixelWidth = maxPixels;
+                else img.DecodePixelHeight = maxPixels;
+            }
+            img.EndInit();
+            return img;
         }
 
         public static Size PixelSizeOf(string path)

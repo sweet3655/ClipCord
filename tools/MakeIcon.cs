@@ -1,5 +1,5 @@
-﻿// Build helper: writes ClipCord.ico from the same drawing code the tray uses.
-namespace ClipCord
+﻿// Build helper: writes CordShelf.ico from the same drawing code the tray uses.
+namespace CordShelf
 {
     static class MakeIcon
     {

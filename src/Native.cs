@@ -2,7 +2,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// Win32 calls the line needs that WPF and WinForms do not expose.
     static class Native
@@ -12,6 +12,7 @@ namespace ClipCord
         public const int WS_EX_TOOLWINDOW = 0x80;
         public const int WS_EX_LAYERED = 0x80000;
         public const int WS_EX_NOACTIVATE = 0x08000000;
+        public const uint LWA_ALPHA = 0x2;
 
         public const int WM_HOTKEY = 0x0312;
         public const int WM_CLIPBOARDUPDATE = 0x031D;
@@ -42,6 +43,7 @@ namespace ClipCord
         public struct RECT { public int Left, Top, Right, Bottom; }
 
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
         [DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int value);

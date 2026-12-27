@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
-namespace ClipCord
+namespace CordShelf
 {
     // Clicking the line intentionally does not activate it. Give the prompt
     // its own foreground request, without activating the transparent strip.

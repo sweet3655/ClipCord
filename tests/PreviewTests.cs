@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-namespace ClipCord
+namespace CordShelf
 {
     static class PreviewTests
     {
@@ -22,6 +22,8 @@ namespace ClipCord
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 MemoryTests.Run(); RouteTests.Run(); HoverPreviewTests.Run();
                 RunWindowTests();
+                RunPinTests();
+                FileCardTests.Run();
                 Console.WriteLine("All preview tests passed.");
                 app.Shutdown();
                 return 0;
@@ -68,7 +70,66 @@ namespace ClipCord
 
         static ImagePreviewWindow VisiblePreview()
         {
-            return Application.Current.Windows.OfType<ImagePreviewWindow>().FirstOrDefault(w => w.IsVisible);
+            return Forms.Application.OpenForms.OfType<ImagePreviewWindow>().FirstOrDefault(w => w.Visible);
+        }
+
+        static void RunPinTests()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "cordshelf-pin-" + Guid.NewGuid() + ".png");
+            using (var bitmap = new System.Drawing.Bitmap(3200, 1800))
+            {
+                using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+                    graphics.Clear(System.Drawing.Color.Teal);
+                bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+            }
+            var line = new Line();
+            var item = new Pegged(path, Thumbnails.Load(path, 220));
+            line.Items.Add(item);
+            var card = new CardView(item, line, 500);
+            line.HoverId = item.Id;
+            card.Step(.016, 500, 1000);
+            Check(card.ActionsWidth > 0, "First hover did not create the Copy and Open buttons.");
+            line.CopiedId = item.Id;
+            card.Step(.016, 500, 1000);
+            PinnedPhoto.ShowPhoto(line, item.Id);
+            var pin = Application.Current.Windows.OfType<PinnedPhoto>().Single();
+            pin.Left = -15000;
+            try
+            {
+                Pump(60);
+                var image = FindImage((DependencyObject)pin.Content);
+                Func<int> width = () => ((BitmapSource)image.Source).PixelWidth;
+                double dpi = VisualTreeHelper.GetDpi(pin).DpiScaleX;
+                int initial = width();
+                Check(initial <= (pin.Width - 4) * dpi + 2 && initial <= 3000,
+                    "Pin decoded pixels beyond the initial viewport.");
+                pin.Width = 400 / dpi + 4;
+                pin.Height = 225 / dpi + 4;
+                Until(() => Math.Abs(width() - 400) <= 1);
+                for (int i = 1; i <= 4; i++)
+                {
+                    pin.Width = (400 + i * 200) / dpi + 4;
+                    pin.Height = (225 + i * 112.5) / dpi + 4;
+                }
+                Until(() => Math.Abs(width() - 1200) <= 1);
+                Check(Thumbnails.Load(path, 0).PixelWidth == 3200, "Pin zoom modified the original.");
+                var last = image.Source;
+                File.Delete(path);
+                pin.Width *= 1.25;
+                pin.Height *= 1.25;
+                Pump(500);
+                Check(ReferenceEquals(last, image.Source), "Deleted file blanked the independent pin.");
+                pin.Width *= .5;
+                pin.Close();
+                Pump(250);
+                Check(image.Source == null, "Closed pin retained or reloaded its image.");
+                Console.WriteLine("PASS pin display size, shrink, rapid zoom, unlocked original and pending resize on close.");
+            }
+            finally
+            {
+                if (pin.IsVisible) pin.Close();
+                File.Delete(path);
+            }
         }
 
         static void RunWindowTests()
@@ -80,7 +141,7 @@ namespace ClipCord
                 graphics.Clear(System.Drawing.Color.DarkSeaGreen);
                 bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
             }
-            var owner = new Window { ShowActivated = false, Title = "ClipCord preview verification", Width = 240, Height = 100,
+            var owner = new Window { ShowActivated = false, Title = "CordShelf preview verification", Width = 240, Height = 100,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen, ShowInTaskbar = false };
             var preview = new HoverPreview(owner);
             try
@@ -100,22 +161,34 @@ namespace ClipCord
                 Until(() => VisiblePreview() != null);
                 var window = VisiblePreview();
                 Check(Native.GetForegroundWindow() == foreground, "Opening preview stole keyboard focus.");
-                var bounds = window.PixelBounds;
+                var bounds = window.Bounds;
                 Check(area.Contains(bounds), "Preview escaped its monitor working area.");
                 Check(bounds.Top >= anchor.Bottom, "Preview covers its hovered photo.");
-                var image = FindImage(window);
-                var source = image == null ? null : image.Source as BitmapSource;
-                Check(source != null && source.PixelWidth > item.Thumb.PixelWidth,
+                var source = window.Picture;
+                Check(source != null && source.Width > item.Thumb.PixelWidth,
                     "Preview must decode the original, not enlarge the 480-pixel thumbnail.");
-                int style = Native.GetWindowLong(new System.Windows.Interop.WindowInteropHelper(window).Handle, Native.GWL_EXSTYLE);
-                Check((style & Native.WS_EX_NOACTIVATE) != 0 && (style & Native.WS_EX_TRANSPARENT) != 0,
+                Check(source.Width <= window.ClientSize.Width && source.Height <= window.ClientSize.Height,
+                    "Preview clipped the decoded pixels.");
+                int style = Native.GetWindowLong(window.Handle, Native.GWL_EXSTYLE);
+                Check((style & Native.WS_EX_NOACTIVATE) != 0 && (style & Native.WS_EX_TRANSPARENT) != 0
+                    && (style & Native.WS_EX_LAYERED) != 0,
                     "Preview must be non-activating and allow clicks to pass through.");
+                using (var rendered = new System.Drawing.Bitmap(bounds.Width, bounds.Height))
+                {
+                    window.DrawToBitmap(rendered, window.ClientRectangle);
+                    Check(rendered.GetPixel(bounds.Width / 2, bounds.Height / 2).ToArgb()
+                        == System.Drawing.Color.DarkSeaGreen.ToArgb(), "Incorrect preview colour or blank window.");
+                }
                 using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
                 Console.WriteLine("PASS: real preview loads original, fits screen, preserves focus, passes clicks and releases file.");
 
                 preview.Hide();
                 Check(VisiblePreview() == null, "Leaving photo must hide preview immediately.");
-                Check(FindImage(window).Source == null, "Hidden preview must release its decoded image.");
+                Check(window.IsDisposed && !window.IsHandleCreated && window.Picture == null,
+                    "Hidden preview must dispose its window and release the image.");
+                bool disposed = false;
+                try { source.GetPixel(0, 0); } catch (ArgumentException) { disposed = true; }
+                Check(disposed, "Decoded pixels must be released without waiting for a GC.");
                 preview.Update(item, anchor, screen, start.AddSeconds(2));
                 preview.Update(item, anchor, screen, start.AddSeconds(3));
                 preview.Hide();

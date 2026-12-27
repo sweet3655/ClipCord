@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using Path = System.IO.Path;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,17 +8,17 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// Sticky notes: copied text hung on the line. Each note is a plain .txt
-    /// file in ClipCord's own folder, so it survives a restart, opens and edits
+    /// file in CordShelf's own folder, so it survives a restart, opens and edits
     /// in Notepad, and drags into any app like a screenshot does. On the line
     /// it is drawn as a small sheet of paper, rendered to an image so the
     /// cards, the drag ghost and the falling animation treat it like a photo.
     static class Notes
     {
-        public static readonly string Folder = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipCord", "Notes");
+        public static readonly string Folder = Path.Combine(Settings.LocalDir, "Notes");
+        static readonly string previousFolder = Path.Combine(Settings.PreviousLocalDir, "Notes");
 
         /// Paper, edge and ink for each colour: yellow, blue, pink, grey.
         static readonly Color[,] Palette =
@@ -42,9 +43,10 @@ namespace ClipCord
         {
             try
             {
-                string dir = System.IO.Path.GetFullPath(Folder).TrimEnd('\\') + "\\";
-                return System.IO.Path.GetFullPath(path).StartsWith(dir, StringComparison.OrdinalIgnoreCase)
-                    && path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase);
+                if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) return false;
+                var parent = Path.GetDirectoryName(Path.GetFullPath(path));
+                return String.Equals(parent, Folder, StringComparison.OrdinalIgnoreCase)
+                    || String.Equals(parent, previousFolder, StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception) { return false; }
         }

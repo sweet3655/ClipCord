@@ -6,7 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 
-namespace ClipCord
+namespace CordShelf
 {
     static class Layout
     {
@@ -117,8 +117,8 @@ namespace ClipCord
         readonly Border frame = new Border();
         readonly Image photo = new Image();
         readonly Grid cross = new Grid();
-        readonly Border copiedLabel = new Border();
-        readonly StackPanel actions = new StackPanel { Orientation = Orientation.Horizontal };
+        Border copiedLabel;
+        StackPanel actions;
         /// Notes only: one dot per paper colour, the current one ticked.
         readonly Border swatches;
         readonly Grid[] swatchDots = new Grid[Notes.ColorCount];
@@ -127,6 +127,9 @@ namespace ClipCord
         readonly DropShadowEffect shadow = new DropShadowEffect { Direction = 270, Color = Colors.Black };
         readonly RotateTransform rotate = new RotateTransform();
         readonly ScaleTransform scale = new ScaleTransform(1, 1);
+        readonly ScaleTransform crossScale = new ScaleTransform(.6, .6, 10, 10);
+        readonly TranslateTransform actionOffset = new TranslateTransform();
+        readonly TranslateTransform copiedOffset = new TranslateTransform();
 
         // Every moving value owns a spring.
         public readonly Spring X;
@@ -146,6 +149,7 @@ namespace ClipCord
             this.line = line;
             X = new Spring(0.55, 0.78, x);
             Width = Layout.CardWidth;
+            cross.RenderTransform = crossScale;
             RenderTransform = rotate;
             rotate.CenterX = Layout.CardWidth / 2;
 
@@ -177,32 +181,15 @@ namespace ClipCord
 
             frameHost.RenderTransform = scale;
             frameHost.Background = Brushes.Transparent;
+            if (item.IsReference)
+            {
+                frameHost.ToolTip = new TextBlock { Text = item.Path, MaxWidth = 540, TextWrapping = TextWrapping.Wrap };
+                ToolTipService.SetInitialShowDelay(frameHost, 440);
+            }
             Children.Add(frameHost);
             Children.Add(pin);
             SetLeft(pin, Layout.CardWidth / 2 - 4.5);
             SetTop(pin, 0);
-
-            copiedLabel.CornerRadius = new CornerRadius(12);
-            copiedLabel.Background = Frame.Glass();
-            copiedLabel.BorderBrush = Frame.Edge();
-            copiedLabel.BorderThickness = new Thickness(0.75);
-            copiedLabel.Padding = new Thickness(10, 4, 10, 5);
-            copiedLabel.IsHitTestVisible = false;
-            copiedLabel.Child = new TextBlock
-            {
-                Text = "✓ " + Loc.L("Copied", "Copiado", "已复制"),
-                FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(30, 30, 30))
-            };
-            Children.Add(copiedLabel);
-
-            // Copy and Open under the card, for when a click or a double click
-            // is not obvious. Shown on hover; they move and tilt with the card.
-            actions.Children.Add(ActionButton("", Loc.L("Copy", "Copiar", "复制"), () => line.Copy(Item.Id)));
-            actions.Children.Add(ActionButton("", Loc.L("Open", "Abrir", "打开"), () => line.Open(Item.Id)));
-            ((FrameworkElement)actions.Children[1]).Margin = new Thickness(6, 0, 0, 0);
-            actions.Opacity = 0;
-            actions.IsHitTestVisible = false;
-            Children.Add(actions);
 
             if (item.IsNote)
             {
@@ -235,6 +222,7 @@ namespace ClipCord
                     Effect = new DropShadowEffect { Direction = 270, ShadowDepth = 2, BlurRadius = 8, Opacity = 0.18 },
                     Opacity = 0, IsHitTestVisible = false
                 };
+                swatches.RenderTransform = actionOffset;
                 Children.Add(swatches);
             }
 
@@ -302,6 +290,45 @@ namespace ClipCord
             SetLeft(frameHost, (Layout.CardWidth - card.Width) / 2);
             SetTop(frameHost, Frame.CardOffsetBelowTop);
             scale.CenterX = card.Width / 2;
+            Height = Frame.CardOffsetBelowTop + card.Height + Math.Max(40, Layout.Below(swatches != null) + 4);
+            if (actions != null) PositionActions();
+        }
+
+        // Most captures never receive a hover. Defer their buttons, text,
+        // glyphs and shadow effects until the user first interacts with them.
+        void CreateActions()
+        {
+            actions = new StackPanel { Orientation = Orientation.Horizontal, RenderTransform = actionOffset };
+            copiedLabel = new Border { RenderTransform = copiedOffset, Opacity = 0 };
+            copiedLabel.CornerRadius = new CornerRadius(12);
+            copiedLabel.Background = Frame.Glass();
+            copiedLabel.BorderBrush = Frame.Edge();
+            copiedLabel.BorderThickness = new Thickness(0.75);
+            copiedLabel.Padding = new Thickness(10, 4, 10, 5);
+            copiedLabel.IsHitTestVisible = false;
+            copiedLabel.Child = new TextBlock
+            {
+                Text = "✓ " + Loc.L("Copied", "Copiado", "已复制"),
+                FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(30, 30, 30))
+            };
+            Children.Add(copiedLabel);
+
+            // Copy and Open under the card, for when a click or a double click
+            // is not obvious. Shown on hover; they move and tilt with the card.
+            string copy = Item.IsReference ? Loc.L("Path", "Ruta", "路径") : Loc.L("Copy", "Copiar", "复制");
+            string open = Item.Kind == CardKind.File ? Loc.L("Locate", "Ver", "定位") : Loc.L("Open", "Abrir", "打开");
+            actions.Children.Add(ActionButton("", copy, () => line.Copy(Item.Id)));
+            actions.Children.Add(ActionButton("", open, () => line.Open(Item.Id)));
+            ((FrameworkElement)actions.Children[1]).Margin = new Thickness(6, 0, 0, 0);
+            actions.Opacity = 0;
+            actions.IsHitTestVisible = false;
+            Children.Add(actions);
+
+            PositionActions();
+        }
+
+        void PositionActions()
+        {
             copiedLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             SetLeft(copiedLabel, (Layout.CardWidth - copiedLabel.DesiredSize.Width) / 2);
             SetTop(copiedLabel, Frame.CardOffsetBelowTop + card.Height + 16 - copiedLabel.DesiredSize.Height / 2);
@@ -317,7 +344,6 @@ namespace ClipCord
             ActionsWidth = actions.DesiredSize.Width;
             SetLeft(actions, (Layout.CardWidth - ActionsWidth) / 2);
             SetTop(actions, row);
-            Height = Frame.CardOffsetBelowTop + card.Height + Math.Max(40, Layout.Below(swatches != null) + 4);
         }
 
         /// A small glass pill with an icon and a word.
@@ -423,15 +449,19 @@ namespace ClipCord
             Opacity = opacity;
             frameHost.Opacity = dragging ? 0.85 : 1;
             cross.Opacity = dragging ? 0 : crossOpacity;
-            cross.RenderTransform = new ScaleTransform(0.6 + 0.4 * crossOpacity, 0.6 + 0.4 * crossOpacity, 10, 10);
+            crossScale.ScaleX = crossScale.ScaleY = 0.6 + 0.4 * crossOpacity;
+            if (actions == null)
+            {
+                if (!hover && !copied) return;
+                CreateActions();
+            }
             actions.Opacity = dragging ? 0 : actionsOpacity;
             actions.IsHitTestVisible = showActions;
-            actions.RenderTransform = new TranslateTransform(0, -4 * (1 - actionsOpacity));
+            actionOffset.Y = -4 * (1 - actionsOpacity);
             if (swatches != null)
             {
                 swatches.Opacity = actions.Opacity;
                 swatches.IsHitTestVisible = showActions;
-                swatches.RenderTransform = actions.RenderTransform;
                 int color = Notes.ColorOf(Item.Path);
                 if (color != shownColor)
                 {
@@ -441,7 +471,7 @@ namespace ClipCord
                 }
             }
             copiedLabel.Opacity = copiedOpacity;
-            copiedLabel.RenderTransform = new TranslateTransform(0, -4 * (1 - copiedOpacity));
+            copiedOffset.Y = -4 * (1 - copiedOpacity);
         }
 
         public bool InCross(Point p)

@@ -3,9 +3,9 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 
-namespace ClipCord
+namespace CordShelf
 {
-    /// ClipCord's own icon, drawn in code: a photo hanging from a line by a
+    /// CordShelf's own icon, drawn in code: a photo hanging from a line by a
     /// small metal clip, tilted a little, on a blue tile. It is what
     /// the app shows on screen. The build uses Write() to make the .exe icon;
     /// the tray draws it live so it stays sharp at any DPI.

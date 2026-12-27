@@ -1,4 +1,4 @@
-﻿# Builds ClipCord.exe into .\build with the C# compiler that ships with
+﻿# Builds CordShelf.exe into .\build with the C# compiler that ships with
 # Windows (.NET Framework 4.8). No SDK, Visual Studio or download needed.
 param([ValidateSet("x86","x64")][string]$Platform="x86")
 $ErrorActionPreference = "Stop"
@@ -19,10 +19,10 @@ $refs = @(
 # 1. The icon, drawn by the same code the tray uses.
 & $csc /nologo /target:exe /out:build\MakeIcon.exe /r:System.Drawing.dll tools\MakeIcon.cs src\AppIcon.cs
 if ($LASTEXITCODE) { throw "MakeIcon failed" }
-& build\MakeIcon.exe build\ClipCord.ico build\icon.png
+& build\MakeIcon.exe build\CordShelf.ico build\icon.png
 Remove-Item build\MakeIcon.exe
 
 # 2. The app.
-& $csc /nologo /target:winexe "/platform:$Platform" /optimize+ /out:build\ClipCord.exe /win32icon:build\ClipCord.ico /win32manifest:src\app.manifest $refs (Get-ChildItem src\*.cs).FullName
+& $csc /nologo /target:winexe "/platform:$Platform" /optimize+ /out:build\CordShelf.exe /win32icon:build\CordShelf.ico /win32manifest:src\app.manifest $refs (Get-ChildItem src\*.cs).FullName
 if ($LASTEXITCODE) { throw "Build failed" }
-Write-Host "Built $(Resolve-Path build\ClipCord.exe)"
+Write-Host "Built $(Resolve-Path build\CordShelf.exe)"

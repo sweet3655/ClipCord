@@ -1,4 +1,4 @@
-﻿#if TEST_CLIPCORD
+﻿#if TEST_CORDSHELF
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,7 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Threading;
 using G = System.Drawing;
 
-namespace ClipCord
+namespace CordShelf
 {
     static class MemoryTests
     {

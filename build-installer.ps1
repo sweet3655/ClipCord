@@ -5,11 +5,11 @@ $compiler = (Get-Command $MakeNSIS -CommandType Application -ErrorAction Stop).S
 Push-Location $PSScriptRoot
 try {
     if (!$UseExistingBuild) { & .\build.ps1 }
-    $app = (Get-Item -LiteralPath 'build\ClipCord.exe').VersionInfo
-    if ($app.ProductName -ne 'ClipCord' -or $app.ProductVersion -ne 'v1.0.1') { throw 'Check the ClipCord product version' }
-    & $compiler /V2 /WX 'installer\ClipCord.nsi'
+    $app = (Get-Item -LiteralPath 'build\CordShelf.exe').VersionInfo
+    if ($app.ProductName -ne 'CordShelf' -or $app.ProductVersion -ne 'v1.0.1') { throw 'Check the CordShelf product version' }
+    & $compiler /V2 /WX 'installer\CordShelf.nsi'
     if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
-    $setup = Get-Item -LiteralPath ('build\ClipCord-' + $app.ProductVersion + '-Setup.exe')
+    $setup = Get-Item -LiteralPath ('build\CordShelf-' + $app.ProductVersion + '-Setup.exe')
     if ($setup.VersionInfo.ProductVersion -ne $app.ProductVersion) { throw 'Inconsistent installer version' }
     Write-Host "Built $($setup.FullName)"
 }

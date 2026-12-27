@@ -1,11 +1,11 @@
-﻿#if TEST_CLIPCORD
+﻿#if TEST_CORDSHELF
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Interop;
 using Forms = System.Windows.Forms;
 
-namespace ClipCord
+namespace CordShelf
 {
     static class PromptTests
     {

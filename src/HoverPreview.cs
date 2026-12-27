@@ -2,14 +2,14 @@
 using System.IO;
 using System.Threading;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Imaging = System.Drawing.Imaging;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// The pointer must rest on the same photo before its original is decoded.
     /// A generation also prevents an old decode from reopening a hidden view.
@@ -108,12 +108,13 @@ namespace ClipCord
     {
         readonly Window owner;
         readonly PreviewHoverState state = new PreviewHoverState();
+
         ImagePreviewWindow window;
         Pegged current;
         Rect anchor, workingArea;
         double scale;
         string screenName;
-        BitmapSource displayed;
+        Drawing.Bitmap displayed;
         Size sourcePixels;
         bool closed;
 
@@ -128,7 +129,7 @@ namespace ClipCord
         public void Update(Pegged item, Rect? card, Forms.Screen screen, DateTime now)
         {
             if (closed) return;
-            if (!owner.IsVisible || item == null || item.Thumb == null || item.Falling || item.Flying
+            if (!owner.IsVisible || item == null || item.Kind != CardKind.Picture || item.Thumb == null || item.Falling || item.Flying
                 || !card.HasValue || !PreviewLayout.Valid(card.Value) || screen == null)
             {
                 Hide();
@@ -162,7 +163,7 @@ namespace ClipCord
             var dispatcher = owner.Dispatcher;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                BitmapSource bitmap = null;
+                Drawing.Bitmap bitmap = null;
                 Size pixels = Size.Empty;
                 try
                 {
@@ -171,11 +172,12 @@ namespace ClipCord
                     if (!bounds.IsEmpty)
                     {
                         int decode = (int)Math.Ceiling(Math.Max(bounds.Width, bounds.Height) - 2 * PreviewLayout.Inset * requestedScale);
-                        bitmap = Thumbnails.Load(path, Math.Max(1, decode));
+                        bitmap = DecodePreview(path, Math.Max(1, decode), pixels);
                     }
                 }
                 catch (Exception) { }
-                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
+                if (bitmap == null) return;
+                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) { bitmap.Dispose(); return; }
                 try
                 {
                     dispatcher.BeginInvoke(new Action(delegate
@@ -184,33 +186,54 @@ namespace ClipCord
                             || item.Falling || item.Flying || !ReferenceEquals(item.Thumb, revision)
                             || item.LastWrite != stamp || !File.Exists(path))
                         {
-                            ImageLifetime.Retire(bitmap);
+                            bitmap.Dispose();
                             return;
                         }
-                        if (bitmap == null) { ClearWindow(); return; }
                         displayed = bitmap;
                         sourcePixels = pixels;
                         ShowImage(bitmap, pixels);
                     }));
                 }
-                catch (InvalidOperationException) { }
+                catch (InvalidOperationException) { bitmap.Dispose(); }
             });
         }
 
-        void ShowImage(BitmapSource bitmap, Size pixels)
+        // WIC scales while the source stream is open. Copy directly into a
+        // disposable premultiplied surface so changing cards releases the
+        // previous picture even when the next one is a different shape.
+        static Drawing.Bitmap DecodePreview(string path, int edge, Size pixels)
+        {
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                var source = Thumbnails.Decode(file, edge, pixels, BitmapCacheOption.None);
+                var converted = new FormatConvertedBitmap(source, PixelFormats.Pbgra32, null, 0);
+                int w = converted.PixelWidth, h = converted.PixelHeight;
+                var format = Imaging.PixelFormat.Format32bppPArgb;
+                var result = new Drawing.Bitmap(w, h, format);
+                try
+                {
+                    var bits = result.LockBits(new Drawing.Rectangle(0, 0, w, h), Imaging.ImageLockMode.WriteOnly, format);
+                    try { converted.CopyPixels(Int32Rect.Empty, bits.Scan0, checked(bits.Stride * h), bits.Stride); }
+                    finally { result.UnlockBits(bits); }
+                    return result;
+                }
+                catch { result.Dispose(); throw; }
+            }
+        }
+
+        void ShowImage(Drawing.Bitmap bitmap, Size pixels)
         {
             var bounds = PreviewLayout.Bounds(pixels, anchor, workingArea, scale);
             if (bounds.IsEmpty) { ClearWindow(); return; }
             if (window == null) window = new ImagePreviewWindow(owner);
-            window.ShowImage(bitmap, bounds);
+            window.ShowImage(bitmap, bounds, scale);
         }
 
         void ClearWindow()
         {
-            ImageLifetime.Retire(displayed);
-            displayed = null;
+            if (window != null) { window.Dispose(); window = null; }
+            if (displayed != null) { displayed.Dispose(); displayed = null; }
             sourcePixels = Size.Empty;
-            if (window != null) window.Release();
         }
 
         public void Hide()
@@ -227,8 +250,6 @@ namespace ClipCord
             Hide();
             owner.Closed -= OwnerClosed;
             owner.IsVisibleChanged -= OwnerVisibilityChanged;
-            if (window != null && !window.IsClosed) window.Close();
-            window = null;
         }
 
         void OwnerClosed(object sender, EventArgs e) { Close(); }
@@ -238,73 +259,78 @@ namespace ClipCord
         }
     }
 
-    sealed class ImagePreviewWindow : ScreenWindow
+    // A small non-activating layered window. Windows handles hit testing
+    // through the whole surface, including over other applications.
+    sealed class ImagePreviewWindow : Forms.Form
     {
-        readonly Image image = new Image { Stretch = Stretch.Uniform, IsHitTestVisible = false };
-        readonly Border frame;
-        IntPtr handle;
-        public bool IsClosed { get; private set; }
+        readonly IntPtr ownerHandle;
+        internal Drawing.Bitmap Picture { get; private set; }
 
         public ImagePreviewWindow(Window owner)
         {
-            Owner = owner;
-            WindowStyle = WindowStyle.None;
-            AllowsTransparency = true;
-            Background = Brushes.Transparent;
-            ShowActivated = false;
+            ownerHandle = new WindowInteropHelper(owner).Handle;
+            FormBorderStyle = Forms.FormBorderStyle.None;
+            StartPosition = Forms.FormStartPosition.Manual;
+            AutoScaleMode = Forms.AutoScaleMode.None;
             ShowInTaskbar = false;
-            Focusable = false;
-            IsHitTestVisible = false;
-            Topmost = true;
-            ResizeMode = ResizeMode.NoResize;
-            Title = "ClipCord preview";
-            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-            frame = new Border
-            {
-                Background = new SolidColorBrush(Color.FromRgb(248, 248, 248)),
-                BorderBrush = Frame.Edge(), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(Frame.Radius), Padding = new Thickness(PreviewLayout.Inset - 1),
-                Child = image, IsHitTestVisible = false
-            };
-            Content = frame;
-            SourceInitialized += delegate
-            {
-                handle = new WindowInteropHelper(this).Handle;
-                Native.SetExStyle(handle, Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE, true);
-                HwndSource.FromHwnd(handle).AddHook(WndProc);
-            };
-            Closed += delegate { IsClosed = true; image.Source = null; };
+            TopMost = true;
+            BackColor = Drawing.Color.FromArgb(248, 248, 248);
+            Text = "CordShelf preview";
         }
 
-        public void ShowImage(BitmapSource bitmap, Drawing.Rectangle bounds)
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override Forms.CreateParams CreateParams
         {
-            if (IsClosed) return;
-            image.Source = bitmap;
-            if (PixelBounds != bounds) Place(bounds);
-            frame.Width = bounds.Width / Scale;
-            frame.Height = bounds.Height / Scale;
-            if (!IsVisible)
+            get
             {
+                var cp = base.CreateParams;
+                cp.Parent = ownerHandle;
+                cp.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE;
+                return cp;
+            }
+        }
+
+        public void ShowImage(Drawing.Bitmap bitmap, Drawing.Rectangle bounds, double scale)
+        {
+            Picture = bitmap;
+            if (Bounds != bounds) Bounds = bounds;
+            if (!Visible)
+            {
+                int d = Math.Min(Math.Min(bounds.Width, bounds.Height), (int)Math.Round(2 * Frame.Radius * scale));
+                using (var path = new Drawing.Drawing2D.GraphicsPath())
+                {
+                    int x = bounds.Width - d, y = bounds.Height - d;
+                    path.AddArc(0, 0, d, d, 180, 90);
+                    path.AddArc(x, 0, d, d, 270, 90);
+                    path.AddArc(x, y, d, d, 0, 90);
+                    path.AddArc(0, y, d, d, 90, 90);
+                    path.CloseFigure();
+                    Region = new Drawing.Region(path);
+                }
+                if (!Native.SetLayeredWindowAttributes(Handle, 0, 255, Native.LWA_ALPHA)) return;
                 Show();
-                Native.SetWindowPos(handle, Native.HWND_TOPMOST, 0, 0, 0, 0,
-                    Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+                Native.SetWindowPos(Handle, Native.HWND_TOPMOST, bounds.X, bounds.Y,
+                    bounds.Width, bounds.Height, Native.SWP_NOACTIVATE);
             }
         }
 
-        public void Release()
+        protected override void OnPaint(Forms.PaintEventArgs e)
         {
-            image.Source = null;
-            if (!IsClosed && IsVisible) Hide();
+            if (Picture != null) e.Graphics.DrawImageUnscaled(Picture,
+                (ClientSize.Width - Picture.Width) / 2, (ClientSize.Height - Picture.Height) / 2);
         }
 
-        static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
+        protected override void Dispose(bool disposing)
         {
-            if (msg == Native.WM_MOUSEACTIVATE)
-            {
-                handled = true;
-                return new IntPtr(Native.MA_NOACTIVATE);
-            }
-            return IntPtr.Zero;
+            Picture = null;
+            base.Dispose(disposing);
+        }
+
+        protected override void WndProc(ref Forms.Message m)
+        {
+            if (m.Msg == Native.WM_MOUSEACTIVATE) { m.Result = new IntPtr(Native.MA_NOACTIVATE); return; }
+            base.WndProc(ref m);
         }
     }
 }

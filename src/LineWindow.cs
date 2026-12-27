@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Forms = System.Windows.Forms;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// Pixel and screen bookkeeping. The app is per monitor DPI aware (v2):
     /// everything outside a window (the pointer, screens, capture areas,
@@ -137,7 +137,7 @@ namespace ClipCord
     /// A transparent strip along the top of the screen that floats over every
     /// app, never takes focus, and lets clicks pass through everywhere except
     /// over the photos.
-    class LineWindow : ScreenWindow
+    partial class LineWindow : ScreenWindow
     {
         readonly Line line;
         readonly Canvas slider = new Canvas();
@@ -180,7 +180,7 @@ namespace ClipCord
         public void ExternalDrag(bool active)
         {
             // Free even the topmost upload fields without destroying the OLE source HWND.
-            if (active) SetClickThrough(true);
+            if (active) { ArmFileDrop(false); SetClickThrough(true); }
             slider.Opacity = active ? 0 : 1;
             if (!active && line.Revealed) Animate();
         }
@@ -210,10 +210,13 @@ namespace ClipCord
         public bool OnTools(Native.POINT p)
         {
             var pt = ToLocal(p);
-            return line.LiveCount != 0 && pt.X >= DipWidth - 58 && pt.X < DipWidth - 6 && pt.Y >= 16 && pt.Y < 60;
+            return pt.X >= DipWidth - 58 && pt.X < DipWidth - 6 && pt.Y >= 16 &&
+                pt.Y < (recycleButton.Visibility == Visibility.Visible ? 100 : 60);
         }
 
-        void Tool(string glyph, string help, Action action)
+        readonly Border recycleButton;
+
+        Border Tool(string glyph, string help, Action action)
         {
             var chip = new Border {
                 Background = new SolidColorBrush(Color.FromArgb(243,30,56,74)),
@@ -233,6 +236,7 @@ namespace ClipCord
                 e.Handled = true;
             };
             tools.Children.Add(chip);
+            return chip;
         }
 
         public LineWindow(Line line)
@@ -246,7 +250,7 @@ namespace ClipCord
             ShowActivated = false;
             Topmost = true;
             ResizeMode = ResizeMode.NoResize;
-            Title = "ClipCord";
+            Title = "CordShelf";
 
             slider.RenderTransform = slide;
             slider.Children.Add(rope);
@@ -258,12 +262,13 @@ namespace ClipCord
             hint.IsHitTestVisible = false;
             hint.Child = new TextBlock
             {
-                Text = Loc.L("Take a screenshot and it will hang here", "Haz una captura y se quedará colgada aquí",
-                             "截一张图，它就会挂在这里"),
+                Text = Loc.L("Take a screenshot or drop files and folders here", "Haz una captura o suelta archivos y carpetas aquí",
+                             "截图，或把文件和文件夹拖到绳上"),
                 FontSize = 12, FontWeight = FontWeights.Medium, Foreground = new SolidColorBrush(Color.FromRgb(70, 70, 70))
             };
             slider.Children.Add(hint);
             var root = new Canvas { ClipToBounds = true };
+            InitFileDrop(root);
             root.Children.Add(slider);
             Content = root;
 
@@ -273,7 +278,9 @@ namespace ClipCord
                 Native.SetExStyle(Handle, Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TRANSPARENT, true);
                 HwndSource.FromHwnd(Handle).AddHook(WndProc);
             };
-            Tool("\uE74D", Loc.L("Recycle hanging images…", "Reciclar imágenes…", "回收绳上图片（先确认）"), line.RecycleVisible);
+            Tool("\uE710", Loc.L("Add files or folders", "Añadir archivos o carpetas", "挂文件或文件夹，也可以直接拖到绳上"), ShowAddMenu);
+            recycleButton = Tool("\uE74D", Loc.L("Recycle hanging screenshots…", "Reciclar capturas…", "仅回收绳上截图（先确认）"), line.RecycleVisible);
+            recycleButton.Visibility = Visibility.Collapsed;
             slider.Children.Add(tools);
             Canvas.SetZIndex(tools, 100);
             Canvas.SetTop(tools, 21);
@@ -367,6 +374,8 @@ namespace ClipCord
         /// Keeps the views in step with the line's items.
         public void Sync()
         {
+            recycleButton.Visibility = line.Items.Any(i => !i.Falling && i.Kind == CardKind.Picture)
+                ? Visibility.Visible : Visibility.Collapsed;
             double width = DipWidth;
             var live = new HashSet<Guid>(line.Items.Select(i => i.Id));
             foreach (var gone in cards.Keys.Where(k => !live.Contains(k)).ToList())
@@ -452,7 +461,7 @@ namespace ClipCord
             slide.Y = slideSpring.Value;
             if (!line.Revealed && hideT >= 1) { Rest(); Hide(); return; }
             Canvas.SetLeft(tools, width - 48);
-            tools.Visibility = line.LiveCount > 0 && sorting == Guid.Empty ? Visibility.Visible : Visibility.Hidden;
+            tools.Visibility = sorting == Guid.Empty ? Visibility.Visible : Visibility.Hidden;
 
             hintOpacity += ((line.Items.Count == 0 ? 1 : 0) - hintOpacity) * Math.Min(1, dt / 0.3 * 2);
             hint.Opacity = hintOpacity;

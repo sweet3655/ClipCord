@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $compiler = (Get-Command $MakeNSIS -CommandType Application -ErrorAction Stop).Source
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $tag = 'v1.0.1'
-$prefix = "ClipCord-$tag"
+$prefix = "CordShelf-$tag"
 Push-Location $PSScriptRoot
 try {
     & .\build-installer.ps1 -MakeNSIS $compiler
@@ -20,7 +20,7 @@ try {
     foreach ($folder in @($portable,$source,$out)) {
         New-Item -Path $folder -ItemType Directory -Force | Out-Null
     }
-    foreach ($file in @('build\ClipCord.exe','LICENSE','drag-and-drop-test-拖放自测.html')) {
+    foreach ($file in @('build\CordShelf.exe','LICENSE','drag-and-drop-test-拖放自测.html')) {
         Copy-Item -LiteralPath $file -Destination $portable
     }
     Copy-Item -LiteralPath 'docs\usage.md' -Destination (Join-Path $portable 'USAGE.txt')
@@ -29,7 +29,7 @@ try {
     # Allow-list sources, never ship a local profile, trace, config or test output.
     $files = @('.gitignore','LICENSE','README.md','README.zh-CN.md','build.cmd','build.ps1','test.ps1',
                'build-installer.ps1','test-installer.ps1','pack-release.ps1','drag-and-drop-test-拖放自测.html',
-               'src\app.manifest','installer\ClipCord.nsi','docs\icon.png','docs\preview.png','docs\usage.md','docs\usage.zh-CN.md')
+               'src\app.manifest','installer\CordShelf.nsi','docs\icon.png','docs\preview.png','docs\usage.md','docs\usage.zh-CN.md')
     foreach ($dir in @('src','tests','tools')) {
         foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter '*.cs' -File)) {
             $files += "$dir\$($f.Name)"

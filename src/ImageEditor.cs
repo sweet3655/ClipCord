@@ -10,7 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using ShapeLine = System.Windows.Shapes.Line;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// A small, purpose-built markup sheet.  It is intentionally a screenshot
     /// annotator, not a general paint program: every visual lives on a canvas
@@ -399,7 +399,7 @@ namespace ClipCord
             }
             catch (Exception)
             {
-                Prompts.Show(this, Loc.L("ClipCord could not save this screenshot.", "ClipCord no pudo guardar esta captura.", "ClipCord 无法保存这张截图。"), "ClipCord", MessageBoxButton.OK, MessageBoxImage.Error);
+                Prompts.Show(this, Loc.L("CordShelf could not save this screenshot.", "CordShelf no pudo guardar esta captura.", "CordShelf 无法保存这张截图。"), "CordShelf", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally { ImageLifetime.Retire(output, true); }
         }

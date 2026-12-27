@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// Tray icon, shortcut, and the rules for revealing and tucking away the line.
     class Controller
@@ -63,7 +63,6 @@ namespace ClipCord
             panel.Sync();
             lastLiveCount = line.LiveCount;
 
-            mouseTimer.Interval = TimeSpan.FromMilliseconds(32);
             mouseTimer.Tick += delegate { Tick(); };
 
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += delegate
@@ -135,14 +134,14 @@ namespace ClipCord
                       "Puedes desactivarlo desde el icono de la bandeja.",
                       "开启后，剪贴板中的纯图片（包括 Win+Shift+S 截图）会自动保存在本机并挂到绳上。\n\n" +
                       "横拖调整位置，向下拖到网页或应用添加附件。绳子不会自动收起。按 Ctrl+Alt+T 切换，可在托盘菜单改键。\n\n可在托盘菜单关闭接管。"),
-                Loc.L("Let ClipCord handle your screenshots?", "¿Quieres que ClipCord se encargue de tus capturas?",
-                      "让 ClipCord 接管你的截图吗？"),
+                Loc.L("Let CordShelf handle your screenshots?", "¿Quieres que CordShelf se encargue de tus capturas?",
+                      "让 CordShelf 接管你的截图吗？"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Yes) SetCatching(true);
         }
 
         /// The screenshot shortcut: Windows' own snipping overlay, the one
-        /// behind Win+Shift+S. Its result opens ClipCord's markup sheet even
+        /// behind Win+Shift+S. Its result opens CordShelf's markup sheet even
         /// with ordinary clipboard catching switched off.
         void Snip()
         {
@@ -214,7 +213,7 @@ namespace ClipCord
             if (saved) HangCapture(path, from);
             else if (Line.InInbox(path))
             {
-                // Cancelling a ClipCord-owned capture should leave no orphan.
+                // Cancelling a CordShelf-owned capture should leave no orphan.
                 // A Windows-owned twin, if any, remains exactly as Windows made it.
                 try { File.Delete(path); }
                 catch (Exception) { }
@@ -238,9 +237,9 @@ namespace ClipCord
                 if (id == ClipboardCatcher.HotKeyId && key == null)
                     return Loc.L("Choose a shortcut to hide the line.", "Elige un atajo para ocultar.", "请保留一个收起绳子的快捷键。");
                 if (key != null && new int[] { ClipboardCatcher.HotKeyId, ClipboardCatcher.SnipKeyId, ClipboardCatcher.NoteKeyId }.Any(k => k != id && key.Equals(catcher.KeyOf(k))))
-                    return Loc.L("ClipCord already uses this combination for something else.",
-                                 "ClipCord ya usa esta combinación para otra cosa.",
-                                 "这个组合 ClipCord 已经用在另一个功能上了。");
+                    return Loc.L("CordShelf already uses this combination for something else.",
+                                 "CordShelf ya usa esta combinación para otra cosa.",
+                                 "这个组合 CordShelf 已经用在另一个功能上了。");
                 if (!catcher.SetKey(id, key))
                     return Loc.L("Another app is using this combination. Try another one.",
                                  "Otra aplicación usa esta combinación. Prueba otra.",
@@ -267,7 +266,7 @@ namespace ClipCord
             if (string.IsNullOrWhiteSpace(text))
             {
                 var key = catcher.KeyOf(ClipboardCatcher.NoteKeyId);
-                tray.ShowBalloonTip(3000, "ClipCord", string.Format(Loc.L(
+                tray.ShowBalloonTip(3000, "CordShelf", string.Format(Loc.L(
                     "There is no text on the clipboard. Copy some text, then press {0}.",
                     "No hay texto en el portapapeles. Copia un texto y pulsa {0}.",
                     "剪贴板里没有文字。先复制一段文字，再按 {0}。"), key != null ? key.ToString() : Loc.L("the shortcut", "el atajo", "快捷键")),
@@ -389,10 +388,9 @@ namespace ClipCord
             if (line.Revealed)
             {
                 panel.Animate();
-                if (live > 0) mouseTimer.Start();
-                else
+                TrackPointer();
+                if (live == 0)
                 {
-                    mouseTimer.Stop();
                     preview.Hide();
                     line.HoverId = Guid.Empty;
                     panel.SetClickThrough(true);
@@ -411,7 +409,14 @@ namespace ClipCord
             }
             panel.Animate();
             panel.KeepOnTop();
-            if (line.LiveCount != 0) mouseTimer.Start();
+            TrackPointer();
+        }
+
+        void TrackPointer()
+        {
+            // Even an empty line has a drop target and an Add button.
+            mouseTimer.Interval = TimeSpan.FromMilliseconds(line.LiveCount == 0 ? 80 : 32);
+            mouseTimer.Start();
         }
 
         // The registered keyboard shortcut is the only caller allowed to hide the strip.
@@ -420,6 +425,7 @@ namespace ClipCord
             if (Gestures.IsDragging || Gestures.MenuOpen) return;
             if (!line.Revealed) { ShowLine(null); return; }
             mouseTimer.Stop();
+            panel.ArmFileDrop(false);
             preview.Hide();
             line.HoverId = Guid.Empty;
             panel.SetClickThrough(true);
@@ -434,13 +440,17 @@ namespace ClipCord
             if (Gestures.IsDragging && (Native.GetAsyncKeyState(0x1B) & 0x8000) != 0)
                 panel.CancelSort();
             var mouse = Screens.Cursor();
+            bool left = (Native.GetAsyncKeyState(Native.VK_LBUTTON) & 0x8000) != 0;
+            panel.ArmFileDrop(left && panel.PixelBounds.Contains(mouse.X, mouse.Y) &&
+                panel.ToLocal(mouse).Y <= LineWindow.DropHeight && line.PressedId == Guid.Empty &&
+                !Gestures.IsDragging && !Gestures.MenuOpen);
             if (line.HoverId == Guid.Empty && line.PressedId == Guid.Empty && !Gestures.IsDragging &&
                 !panel.PixelBounds.Contains(mouse.X, mouse.Y))
             {
                 panel.SetClickThrough(true);
                 return;
             }
-            bool down = (Native.GetAsyncKeyState(Native.VK_LBUTTON) & 0x8000) != 0 ||
+            bool down = left ||
                         (Native.GetAsyncKeyState(Native.VK_RBUTTON) & 0x8000) != 0 ||
                         (Native.GetAsyncKeyState(Native.VK_MBUTTON) & 0x8000) != 0;
             UpdateMousePassThrough(mouse, DateTime.UtcNow, down);
@@ -455,14 +465,14 @@ namespace ClipCord
             }
             Guid over = panel.PhotoAt(mouse);
             if (line.HoverId != over) { line.HoverId = over; panel.Animate(); }
-            panel.SetClickThrough(over == Guid.Empty && line.PressedId == Guid.Empty && !panel.OnTools(mouse));
+            panel.SetClickThrough(!panel.DropArmed && over == Guid.Empty && line.PressedId == Guid.Empty && !panel.OnTools(mouse));
             if (over == Guid.Empty || buttonDown || line.PressedId != Guid.Empty)
                 preview.Hide();
             else
             {
-                // A note shows all it has on its card; there is no picture to enlarge.
+                // Notes and file references display their labels on the card itself.
                 var item = line.Find(over);
-                preview.Update(item != null && item.IsNote ? null : item, panel.HoverFrame(over), panel.Screen, now);
+                preview.Update(item != null && item.Kind == CardKind.Picture ? item : null, panel.HoverFrame(over), panel.Screen, now);
             }
         }
 
@@ -477,9 +487,9 @@ namespace ClipCord
         void SetUpTray()
         {
             tray.Icon = AppIcon.Tray(Screens.ScaleOf(Forms.Screen.PrimaryScreen));
-            tray.Text = Loc.L("ClipCord · drag down to attach", "ClipCord · arrastra para adjuntar", "ClipCord 图绳 · 横拖排位，向下拖出上传");
+            tray.Text = Loc.L("CordShelf · drag down to attach", "CordShelf · arrastra para adjuntar", "CordShelf 图绳 · 横拖排位，向下拖出上传");
             tray.Visible = true;
-            if (!catcher.Holds(ClipboardCatcher.HotKeyId)) tray.ShowBalloonTip(4000, "ClipCord", Loc.L("Shortcut unavailable. Change it in the tray menu.", "Cambia el atajo en el menú.", "显隐快捷键被占用，请右键托盘图标修改。"), Forms.ToolTipIcon.Warning);
+            if (!catcher.Holds(ClipboardCatcher.HotKeyId)) tray.ShowBalloonTip(4000, "CordShelf", Loc.L("Shortcut unavailable. Change it in the tray menu.", "Cambia el atajo en el menú.", "显隐快捷键被占用，请右键托盘图标修改。"), Forms.ToolTipIcon.Warning);
             var menu = new Forms.ContextMenuStrip();
             menu.Opening += delegate { BuildMenu(menu); };
             BuildMenu(menu);
@@ -503,6 +513,9 @@ namespace ClipCord
             if (catcher.Holds(snipId)) snip.ShortcutKeyDisplayString = catcher.KeyOf(snipId).ToString();
             var note = add(Loc.L("Hang copied text as a note", "Colgar el texto copiado como nota", "把复制的文字挂成便签"), HangNote);
             if (catcher.Holds(noteId)) note.ShortcutKeyDisplayString = catcher.KeyOf(noteId).ToString();
+            add(LineWindow.FilesTitle, () => panel.PickFiles(false));
+            add(LineWindow.FolderTitle, () => panel.PickFiles(true));
+            add(LineWindow.PasteTitle, panel.PasteFiles);
             Func<int, string> keyText = id => catcher.KeyOf(id) == null ? Loc.L("none", "ninguno", "未设置")
                 : catcher.Holds(id) ? catcher.KeyOf(id).ToString()
                 : catcher.KeyOf(id) + Loc.L(" (in use by another app)", " (en uso por otra aplicación)", "（被其他程序占用）");
@@ -541,7 +554,7 @@ namespace ClipCord
             }).Checked = Settings.OpensAtLogin;
 
             menu.Items.Add(new Forms.ToolStripSeparator());
-            add(Loc.L("Quit ClipCord", "Salir de ClipCord", "退出 ClipCord"), () => Application.Current.Shutdown());
+            add(Loc.L("Quit CordShelf", "Salir de CordShelf", "退出 CordShelf"), () => Application.Current.Shutdown());
         }
     }
 
@@ -550,10 +563,12 @@ namespace ClipCord
         [STAThread]
         static void Main()
         {
-            bool first;
-            using (var mutex = new Mutex(true, @"Local\ClipCord.SingleInstance", out first))
+            bool first, previousFree;
+            // Older binaries share the three global shortcuts.
+            using (var mutex = new Mutex(true, @"Local\CordShelf.SingleInstance", out first))
+            using (var previous = new Mutex(true, @"Local\ClipCord.SingleInstance", out previousFree))
             {
-                if (!first) return;
+                if (!first || !previousFree) return;
                 Screens.Init();
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 // A slip in one gesture should not take the line down with it.

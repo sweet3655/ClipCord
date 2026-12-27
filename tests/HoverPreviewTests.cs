@@ -2,7 +2,7 @@
 using System.Windows;
 using Drawing = System.Drawing;
 
-namespace ClipCord
+namespace CordShelf
 {
     static class HoverPreviewTests
     {

@@ -5,7 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// A global key combination, kept in settings as text like "Ctrl+Alt+S".
     class Shortcut

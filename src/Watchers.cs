@@ -8,10 +8,10 @@ using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// Watches the folder Windows saves screenshots to and reports new ones.
-    /// ClipCord never takes screenshots itself: you keep Win+PrtScn, the
+    /// CordShelf never takes screenshots itself: you keep Win+PrtScn, the
     /// Snipping Tool or anything else, and the line just picks them up.
     class ScreenshotWatcher
     {
@@ -143,7 +143,7 @@ namespace ClipCord
     }
 
     /// Catching mode: the Snipping Tool (Win+Shift+S) and PrtScn put the
-    /// capture on the clipboard. ClipCord saves each one into its own folder
+    /// capture on the clipboard. CordShelf saves each one into its own folder
     /// and hangs it at once, so it never needs saving by hand and the
     /// Desktop only gets what you keep. Also listens for the global shortcuts.
     class ClipboardCatcher
@@ -180,7 +180,7 @@ namespace ClipCord
             keyActions[HotKeyId] = onHotKey;
             keyActions[SnipKeyId] = onSnipKey;
             keyActions[NoteKeyId] = onNoteKey;
-            var p = new HwndSourceParameters("ClipCordMessages") { ParentWindow = Native.HWND_MESSAGE, Width = 0, Height = 0 };
+            var p = new HwndSourceParameters("CordShelfMessages") { ParentWindow = Native.HWND_MESSAGE, Width = 0, Height = 0 };
             window = new HwndSource(p);
             window.AddHook(WndProc);
             Native.AddClipboardFormatListener(window.Handle);
@@ -228,7 +228,7 @@ namespace ClipCord
             held.Remove(id);
         }
 
-        /// The dedicated ClipCord shortcut is deliberately different from
+        /// The dedicated CordShelf shortcut is deliberately different from
         /// ordinary clipboard capture: it opens the in-app markup sheet first.
         public void ArmForEditor()
         {

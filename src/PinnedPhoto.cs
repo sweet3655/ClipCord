@@ -1,28 +1,94 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.Windows.Interop;
 
-namespace ClipCord
+namespace CordShelf
 {
     // Independent reference window. Closing it never touches the hanging file.
     sealed class PinnedPhoto : Window
     {
         static readonly Dictionary<Guid, PinnedPhoto> open = new Dictionary<Guid, PinnedPhoto>();
+        const int MaxEdge = 3000;
+        readonly DispatcherTimer resize = new DispatcherTimer(DispatcherPriority.Background)
+            { Interval = TimeSpan.FromMilliseconds(180) };
+        readonly Image photo = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(2),
+                                          Cursor = Cursors.SizeAll };
+        readonly string path;
+        readonly DateTime stamp;
+        readonly Size pixels;
+        bool loading, closed;
+
+        PinnedPhoto(string path, DateTime stamp, Size pixels)
+        {
+            this.path = path;
+            this.stamp = stamp;
+            this.pixels = pixels;
+            resize.Tick += ResizeImage;
+            SizeChanged += delegate { ScheduleResize(); };
+            DpiChanged += delegate { ScheduleResize(); };
+        }
+
+        int TargetEdge(double dpi)
+        {
+            double fit = Math.Min(1, Math.Min((Width - 4) * dpi / pixels.Width, (Height - 4) * dpi / pixels.Height));
+            return Math.Max(1, (int)Math.Ceiling(Math.Min(MaxEdge, Math.Max(pixels.Width, pixels.Height) * fit)));
+        }
+
+        void ScheduleResize()
+        {
+            if (closed || loading) return;
+            resize.Stop();
+            resize.Start();
+        }
+
+        // Coalesce wheel events. Keep the last good frame while decoding and
+        // never replace a pin with a different revision of the file.
+        async void ResizeImage(object sender, EventArgs e)
+        {
+            resize.Stop();
+            if (closed || loading) return;
+            int target = TargetEdge(VisualTreeHelper.GetDpi(this).DpiScaleX);
+            var current = (BitmapSource)photo.Source;
+            int edge = Math.Max(current.PixelWidth, current.PixelHeight);
+            if (target <= edge + 1 && target >= edge * .8) return;
+            loading = true;
+            var next = await Task.Run(() => Pegged.SafeWriteTime(path) == stamp
+                ? Thumbnails.Load(path, target, pixels) : null);
+            loading = false;
+            if (closed || target != TargetEdge(VisualTreeHelper.GetDpi(this).DpiScaleX))
+            {
+                ImageLifetime.Retire(next);
+                ScheduleResize();
+                return;
+            }
+            if (next == null || Pegged.SafeWriteTime(path) != stamp)
+            {
+                ImageLifetime.Retire(next);
+                return;
+            }
+            photo.Source = next;
+            ImageLifetime.Retire(current, true);
+        }
 
         public static void ShowPhoto(Line line, Guid id)
         {
             var item = line.Find(id);
-            if (item == null || item.IsNote || item.Falling) return;
+            if (item == null || item.Kind != CardKind.Picture || item.Falling) return;
             PinnedPhoto existing;
             if (open.TryGetValue(id, out existing)) { existing.Activate(); return; }
-            var full = Thumbnails.Load(item.Path, 3000);
-            if (full == null) { line.Prune(); return; }
-            var win = new PinnedPhoto();
-            win.Title = "ClipCord";
+            string path = item.Path;
+            var stamp = Pegged.SafeWriteTime(path);
+            var size = Thumbnails.PixelSizeOf(path);
+            if (size.Width <= 0 || size.Height <= 0) { line.Prune(); return; }
+            var win = new PinnedPhoto(path, stamp, size);
+            win.Title = "CordShelf";
             win.ShowInTaskbar = false;
             win.ShowActivated = false;
             win.WindowStyle = WindowStyle.None;
@@ -32,12 +98,14 @@ namespace ClipCord
             var screen = Screens.UnderPointer();
             var area = screen.WorkingArea;
             double scale = Screens.ScaleOf(screen);
-            double initial = Math.Min(1, Math.Min(area.Width * 0.40 / full.PixelWidth, area.Height * 0.55 / full.PixelHeight));
-            win.Width = Math.Max(72, full.PixelWidth * initial / scale + 4);
-            win.Height = Math.Max(48, full.PixelHeight * initial / scale + 4);
+            double initial = Math.Min(Math.Min(1, MaxEdge / Math.Max(size.Width, size.Height)),
+                Math.Min(area.Width * .4 / size.Width, area.Height * .55 / size.Height));
+            win.Width = Math.Max(72, size.Width * initial / scale + 4);
+            win.Height = Math.Max(48, size.Height * initial / scale + 4);
             var root = new Grid();
-            var photo = new Image { Source = full, Stretch = Stretch.Uniform, Margin = new Thickness(2),
-                                    Cursor = Cursors.SizeAll };
+            var photo = win.photo;
+            photo.Source = Thumbnails.Load(path, win.TargetEdge(scale), size);
+            if (photo.Source == null) { win.Close(); line.Prune(); return; }
             RenderOptions.SetBitmapScalingMode(photo, BitmapScalingMode.HighQuality);
             root.Children.Add(photo);
             var close = new Button { Content = "×", Width = 26, Height = 26, FontSize = 16,
@@ -69,7 +137,9 @@ namespace ClipCord
             win.Content = root;
             win.Closed += delegate
             {
-                ImageLifetime.Retire(photo.Source as System.Windows.Media.Imaging.BitmapSource, true);
+                win.closed = true;
+                win.resize.Stop();
+                ImageLifetime.Retire(photo.Source as BitmapSource, true);
                 photo.Source = null;
                 open.Remove(id);
             };

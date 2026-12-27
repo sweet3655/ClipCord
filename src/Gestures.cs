@@ -8,7 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace ClipCord
+namespace CordShelf
 {
     /// Horizontal movement sorts on the line. Dragging away hands a real file to Windows.
     static class Gestures
@@ -145,7 +145,7 @@ namespace ClipCord
         {
             Guid id = card.Item.Id;
             string path = card.Item.Path;
-            if (!File.Exists(path)) { line.Prune(); return; }
+            if (!card.Item.Exists) { line.Prune(); return; }
 
             DataObject data;
             try { data = DragRoute.FilePayload(path); }
@@ -185,7 +185,7 @@ namespace ClipCord
                 line.DraggingId = Guid.Empty;
             }
 
-            Trace.Write("drag end " + result + " exists=" + File.Exists(path));
+            Trace.Write("drag end " + result + " exists=" + card.Item.Exists);
             line.Prune();
         }
 
@@ -198,15 +198,27 @@ namespace ClipCord
                 item.Click += delegate { action(); };
                 menu.Items.Add(item);
             };
-            add(Loc.L("Copy", "Copiar", "复制"), () => line.Copy(id));
-            if (line.Find(id) == null) return;
-            if (!line.Find(id).IsNote)
+            var card = line.Find(id);
+            if (card == null || card.Falling) return;
+            if (card.IsReference)
             {
-                add(Loc.L("Copy file path", "Copiar ruta", "复制文件路径（上传对话框）"), () => line.CopyPath(id));
-                add(Loc.L("Pin on screen", "Fijar en pantalla", "置顶贴图"), () => PinnedPhoto.ShowPhoto(line, id));
+                bool folder = card.Kind == CardKind.Folder;
+                add(Loc.L("Copy path", "Copiar ruta", "复制路径"), () => line.CopyPath(id));
+                add(folder ? Loc.L("Copy folder", "Copiar carpeta", "复制文件夹") :
+                    Loc.L("Copy file", "Copiar archivo", "复制文件"), () => line.CopyFile(id));
+                if (folder) add(Loc.L("Open folder", "Abrir carpeta", "打开文件夹"), () => line.Open(id));
             }
-            add(Loc.L("Open", "Abrir", "打开"), () => line.Open(id));
-            add(Loc.L("Edit", "Editar", "编辑"), () => line.Markup(id));
+            else
+            {
+                add(Loc.L("Copy", "Copiar", "复制"), () => line.Copy(id));
+                if (!card.IsNote)
+                {
+                    add(Loc.L("Copy file path", "Copiar ruta", "复制文件路径（上传对话框）"), () => line.CopyPath(id));
+                    add(Loc.L("Pin on screen", "Fijar en pantalla", "置顶贴图"), () => PinnedPhoto.ShowPhoto(line, id));
+                }
+                add(Loc.L("Open", "Abrir", "打开"), () => line.Open(id));
+                add(Loc.L("Edit", "Editar", "编辑"), () => line.Markup(id));
+            }
             add(Loc.L("Show in Explorer", "Mostrar en el Explorador", "在资源管理器中显示"), () => line.Reveal(id));
             bool inInbox = line.IsOwn(id);
             if (inInbox) add(Loc.L("Save to Desktop", "Guardar en el Escritorio", "保存到桌面"), () => line.SaveToDesktop(id));
@@ -218,7 +230,8 @@ namespace ClipCord
             else
             {
                 add(Loc.L("Take down", "Descolgar", "取下"), () => line.Discard(id));
-                add(Loc.L("Move to Recycle Bin…", "Mover a la Papelera…", "移到回收站…"), () => line.RecycleOne(id));
+                if (!card.IsReference)
+                    add(Loc.L("Move to Recycle Bin…", "Mover a la Papelera…", "移到回收站…"), () => line.RecycleOne(id));
             }
 
             // The line never takes focus; the menu needs it to close when you
