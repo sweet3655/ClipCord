@@ -80,3 +80,5 @@ Run `.\pack-release.ps1` to build and test the app, then write the installer, po
 ## Credits and license
 
 ClipCord is an independent adaptation of [Pegline v1.7.0](https://github.com/2829632740/Pegline/tree/v1.7.0) (`c26706b`), the Windows port of [Tendedero](https://github.com/alejandrobujan/tendedero). Thanks to Alejandro Buján and liuqitao for the original projects. ClipCord is available under the [MIT License](LICENSE).
+
+Pegline uses its own name and icon and is not endorsed by the author of Tendedero. ClipCord also has its own name and [icon](src/AppIcon.cs) and is independent of both upstream projects.

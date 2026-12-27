@@ -77,3 +77,5 @@
 ## 来源与许可
 
 ClipCord 基于 [Pegline v1.7.0](https://github.com/2829632740/Pegline/tree/v1.7.0)（`c26706b`）独立修改。Pegline 是 [Tendedero](https://github.com/alejandrobujan/tendedero) 的 Windows 移植版。感谢 Alejandro Buján 和 liuqitao。ClipCord 沿用 [MIT 许可](LICENSE)，与上游项目独立发布。
+
+Pegline 使用独立的名称和图标，未获 Tendedero 作者背书。ClipCord 也使用独立的名称和[图标](src/AppIcon.cs)，与两个上游项目均无隶属关系。
