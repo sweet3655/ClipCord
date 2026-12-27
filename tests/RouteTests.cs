@@ -81,9 +81,11 @@ namespace ClipCord
             var panel=new LineWindow(line);
             panel.Place(new System.Drawing.Rectangle(-20000,-20000,1920,315));
             panel.Sync();
+            PromptTests.CancelBatch(line, panel);
             panel.Show();
             line.SetActive(true); panel.Animate();
             Pump(700);
+            PromptTests.CancelBatch(line, panel);
             panel.PreviewSort(a,panel.DipWidth-8); Pump(150); panel.EndSort(a,false);
             Check(line.Items[0].Id == a,"cancel changed order");
             panel.PreviewSort(a,panel.DipWidth-8); Pump(120); panel.EndSort(a,true);

@@ -399,7 +399,7 @@ namespace ClipCord
             }
             catch (Exception)
             {
-                MessageBox.Show(Loc.L("ClipCord could not save this screenshot.", "ClipCord no pudo guardar esta captura.", "ClipCord 无法保存这张截图。"), "ClipCord", MessageBoxButton.OK, MessageBoxImage.Error);
+                Prompts.Show(this, Loc.L("ClipCord could not save this screenshot.", "ClipCord no pudo guardar esta captura.", "ClipCord 无法保存这张截图。"), "ClipCord", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally { ImageLifetime.Retire(output, true); }
         }

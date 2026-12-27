@@ -88,6 +88,8 @@ namespace ClipCord
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipCord", "Screenshots");
 #endif
 
+        internal Window DialogOwner { get; set; }
+
         public Line()
         {
             Restore();
@@ -346,7 +348,7 @@ namespace ClipCord
             catch (Exception ex)
             {
                 // Keep both the file and its card when recycling fails.
-                MessageBox.Show(Loc.L(
+                Prompts.Show(DialogOwner, Loc.L(
                     "Windows could not recycle the file. It remains here:",
                     "No se ha podido reciclar el archivo:",
                     "未能移入回收站，文件保留在以下位置：")
@@ -375,7 +377,7 @@ namespace ClipCord
             if (IsOwn(id)) { Trash(id); return; }
             string file = item.Path;
             var stamp = Pegged.SafeWriteTime(file);
-            if (MessageBox.Show(Loc.L("Recycle this original file?", "¿Reciclar este archivo original?",
+            if (Prompts.Show(DialogOwner, Loc.L("Recycle this original file?", "¿Reciclar este archivo original?",
                 "将这张原图移到回收站？只想从绳上移除可右键选择「取下」。") + Environment.NewLine + file,
                 "ClipCord", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes &&
                 item.Path == file && Pegged.SafeWriteTime(file) == stamp) Trash(id);
@@ -488,7 +490,7 @@ namespace ClipCord
                     "¿Mover {0} imágenes a la papelera, incluidos {1} originales externos? Espera a que terminen las subidas.",
                     "将绳上的 {0} 张图片移到回收站？其中包含 {1} 张来自系统截图文件夹等位置的原图。\n\n便签和绳外文件会保留。请先等上传完成。"),
                     batch.Length, outside);
-                if (MessageBox.Show(prompt, "ClipCord", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                if (Prompts.Show(DialogOwner, prompt, "ClipCord", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                         MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 foreach (var entry in batch)
                 {

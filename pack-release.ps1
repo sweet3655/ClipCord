@@ -4,7 +4,7 @@ param([string]$MakeNSIS = 'makensis.exe')
 $ErrorActionPreference = 'Stop'
 $compiler = (Get-Command $MakeNSIS -CommandType Application -ErrorAction Stop).Source
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$tag = 'v1.0.0'
+$tag = 'v1.0.1'
 $prefix = "ClipCord-$tag"
 Push-Location $PSScriptRoot
 try {

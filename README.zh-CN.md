@@ -10,16 +10,18 @@
 
 写反馈、发工单时，可以先截好几张图，再按需要把它们拖进附件区。切换窗口、点到别处、清空卡片，绳子都会保持展开。默认按 **Ctrl + Alt + T** 收起或调出。
 
-## 下载 v1.0.0
+## 下载 v1.0.1
 
-从 [v1.0.0 发布页](https://github.com/sweet3655/ClipCord/releases/tag/v1.0.0) 或下表选择一个版本。两个版本使用同一份主程序，仅运行一个实例，共用当前用户的截图、便签和设置。
+**v1.0.1 修复**　回收确认框现在会置顶显示，默认仍选「否」，直接按回车会保留截图。
+
+从 [v1.0.1 发布页](https://github.com/sweet3655/ClipCord/releases/tag/v1.0.1) 或下表选择一个版本。两个版本使用同一份主程序，仅运行一个实例，共用当前用户的截图、便签和设置。
 
 | 文件 | 适合 | 使用方法 |
 | --- | --- | --- |
-| [ClipCord-v1.0.0-Setup.exe](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Setup.exe) | 长期使用 | 自动匹配系统显示语言（支持英文、西班牙语、简体中文，默认英文），安装到当前用户目录，带开始菜单入口，桌面快捷方式和开机启动可选 |
-| [ClipCord-v1.0.0-Portable.zip](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Portable.zip) | 先试一下 | 解压到固定目录，双击 `ClipCord.exe` |
+| [ClipCord-v1.0.1-Setup.exe](https://github.com/sweet3655/ClipCord/releases/download/v1.0.1/ClipCord-v1.0.1-Setup.exe) | 长期使用 | 自动匹配系统显示语言（支持英文、西班牙语、简体中文，默认英文），安装到当前用户目录，带开始菜单入口，桌面快捷方式和开机启动可选 |
+| [ClipCord-v1.0.1-Portable.zip](https://github.com/sweet3655/ClipCord/releases/download/v1.0.1/ClipCord-v1.0.1-Portable.zip) | 先试一下 | 解压到固定目录，双击 `ClipCord.exe` |
 
-安装或更新前，请先右键托盘图标，选择「退出 ClipCord」。当前发布包未进行数字签名，可用同一版本附带的 [SHA256SUMS.txt](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/SHA256SUMS.txt) 核对下载文件。安装版可从 Windows 设置中卸载，截图和设置会保留。
+安装或更新前，请先右键托盘图标，选择「退出 ClipCord」。当前发布包未进行数字签名，可用同一版本附带的 [SHA256SUMS.txt](https://github.com/sweet3655/ClipCord/releases/download/v1.0.1/SHA256SUMS.txt) 核对下载文件。安装版可从 Windows 设置中卸载，截图和设置会保留。
 
 ## 第一次拖图
 
@@ -70,7 +72,7 @@
 
 安装测试使用独立临时目录、测试快捷方式和专用注册表子项，不会注册正式安装版。`ClipCord-Setup-QA.exe` 仅用于测试。
 
-运行 `.\pack-release.ps1` 会先编译并运行测试，再将安装程序、便携压缩包、源码压缩包和 SHA-256 清单输出到 `dist\v1.0.0`。脚本只生成本地文件。
+运行 `.\pack-release.ps1` 会先编译并运行测试，再将安装程序、便携压缩包、源码压缩包和 SHA-256 清单输出到 `dist\v1.0.1`。脚本只生成本地文件。
 
 ## 来源与许可
 

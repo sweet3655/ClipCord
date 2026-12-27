@@ -10,16 +10,18 @@
 
 Writing a bug report? Take a few screenshots, switch to your issue tracker, and drag each one into the attachment area. The line stays open when you switch windows, click elsewhere, or remove the last screenshot. Press **Ctrl + Alt + T** to hide it or bring it back.
 
-## Download v1.0.0
+## Download v1.0.1
+
+**Fixed in v1.0.1** — The recycle confirmation now opens above other windows. **No** remains the default, so pressing Enter keeps your screenshots.
 
 | Download | Getting started |
 | --- | --- |
-| [Installer (.exe)](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Setup.exe) | Matches your Windows display language (English, Spanish, or Simplified Chinese; defaults to English), installs ClipCord for your Windows account, and adds a Start menu entry. A desktop shortcut and launch at sign-in are optional. |
-| [Portable (.zip)](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/ClipCord-v1.0.0-Portable.zip) | Extract the ZIP to a folder you plan to keep, then double-click `ClipCord.exe`. No installation required. |
+| [Installer (.exe)](https://github.com/sweet3655/ClipCord/releases/download/v1.0.1/ClipCord-v1.0.1-Setup.exe) | Matches your Windows display language (English, Spanish, or Simplified Chinese; defaults to English), installs ClipCord for your Windows account, and adds a Start menu entry. A desktop shortcut and launch at sign-in are optional. |
+| [Portable (.zip)](https://github.com/sweet3655/ClipCord/releases/download/v1.0.1/ClipCord-v1.0.1-Portable.zip) | Extract the ZIP to a folder you plan to keep, then double-click `ClipCord.exe`. No installation required. |
 
 Both downloads contain the same app and share your screenshots, notes, and settings. Only one instance can run at a time. If ClipCord is running, right-click its system tray icon and select **Quit ClipCord** before installing or updating.
 
-The app and installer are unsigned. You can verify your download against [SHA256SUMS.txt](https://github.com/sweet3655/ClipCord/releases/download/v1.0.0/SHA256SUMS.txt) on the [release page](https://github.com/sweet3655/ClipCord/releases/tag/v1.0.0). Uninstalling from Windows Settings keeps your screenshots, notes, and preferences.
+The app and installer are unsigned. You can verify your download against [SHA256SUMS.txt](https://github.com/sweet3655/ClipCord/releases/download/v1.0.1/SHA256SUMS.txt) on the [release page](https://github.com/sweet3655/ClipCord/releases/tag/v1.0.1). Uninstalling from Windows Settings keeps your screenshots, notes, and preferences.
 
 ## Attach your first screenshot
 
@@ -73,7 +75,7 @@ To build the installer, add [NSIS 3.13](https://sourceforge.net/projects/nsis/fi
 
 Installer tests use a temporary directory, test shortcuts, and isolated registry keys. The generated `ClipCord-Setup-QA.exe` is for testing only.
 
-Run `.\pack-release.ps1` to build and test the app, then write the installer, portable ZIP, source ZIP, and SHA-256 manifest to `dist\v1.0.0`. Publishing is a separate step.
+Run `.\pack-release.ps1` to build and test the app, then write the installer, portable ZIP, source ZIP, and SHA-256 manifest to `dist\v1.0.1`. Publishing is a separate step.
 
 ## Credits and license
 

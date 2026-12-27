@@ -6,7 +6,7 @@ Push-Location $PSScriptRoot
 try {
     if (!$UseExistingBuild) { & .\build.ps1 }
     $app = (Get-Item -LiteralPath 'build\ClipCord.exe').VersionInfo
-    if ($app.ProductName -ne 'ClipCord' -or $app.ProductVersion -ne 'v1.0.0') { throw 'Check the ClipCord product version' }
+    if ($app.ProductName -ne 'ClipCord' -or $app.ProductVersion -ne 'v1.0.1') { throw 'Check the ClipCord product version' }
     & $compiler /V2 /WX 'installer\ClipCord.nsi'
     if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
     $setup = Get-Item -LiteralPath ('build\ClipCord-' + $app.ProductVersion + '-Setup.exe')

@@ -67,7 +67,7 @@ try {
     Remove-Item -LiteralPath $bin
     Invoke-ClipCordSetup $setup
     $info = Get-ItemProperty -LiteralPath $arp
-    Assert-ClipCordSetup ($info.InstallLocation -eq $folder -and $info.DisplayVersion -eq '1.0.0' -and $info.UninstallString -eq ('"' + $uninstall + '"')) 'uninstall details'
+    Assert-ClipCordSetup ($info.InstallLocation -eq $folder -and $info.DisplayVersion -eq '1.0.1' -and $info.UninstallString -eq ('"' + $uninstall + '"')) 'uninstall details'
     Assert-ClipCordSetup ((Get-FileHash -LiteralPath $bin).Hash -eq (Get-FileHash -LiteralPath 'build\ClipCord.exe').Hash) 'changed exe'
     Assert-ClipCordSetup ((Get-FileHash -LiteralPath (Join-Path $folder 'USAGE.txt')).Hash -eq (Get-FileHash -LiteralPath 'docs\usage.md').Hash) 'documentation (en)'
     Assert-ClipCordSetup ((Get-FileHash -LiteralPath (Join-Path $folder 'USAGE.zh-CN.txt')).Hash -eq (Get-FileHash -LiteralPath 'docs\usage.zh-CN.md').Hash) 'documentation (zh-CN)'
@@ -85,7 +85,7 @@ try {
     Set-ItemProperty -LiteralPath $arp -Name DisplayVersion -Value '0.9.0'
     Invoke-ClipCordSetup $setup
     Assert-ClipCordSetup ((Get-ClipCordTestRun) -eq ('"' + $bin + '"') -and (Test-Path -LiteralPath $desk)) 'upgrade options'
-    Assert-ClipCordSetup ((Get-ItemProperty -LiteralPath $arp).DisplayVersion -eq '1.0.0') 'upgrade version'
+    Assert-ClipCordSetup ((Get-ItemProperty -LiteralPath $arp).DisplayVersion -eq '1.0.1') 'upgrade version'
     Remove-ClipCordTestInstall
     Assert-ClipCordSetup (!(Test-Path -LiteralPath $menu) -and !(Test-Path -LiteralPath $desk) -and !(Get-ClipCordTestRun)) 'shortcut or Run entry left behind'
     Write-Host 'PASS upgrade, downgrade protection, existing startup preference, owned link and startup removal.'

@@ -1,6 +1,6 @@
 ﻿**English** · [简体中文](usage.zh-CN.md)
 
-# ClipCord v1.0.0
+# ClipCord v1.0.1
 
 A screenshot line anchored at the top of your Windows screen. Drag thumbnails sideways to organize them, or drag down to hand the original file to a webpage or app. ClipCord has no online upload service of its own.
 
@@ -8,8 +8,8 @@ A screenshot line anchored at the top of your Windows screen. Drag thumbnails si
 
 Both editions run the exact same `ClipCord.exe`, install no background updater, share your screenshots, notes, and settings for the current Windows user, and allow only one running instance at a time.
 
-- **Installer** — Double-click `ClipCord-v1.0.0-Setup.exe` and follow the setup wizard (automatically matches English, Spanish, or Simplified Chinese based on your Windows display language, defaulting to English). ClipCord installs to `%LOCALAPPDATA%\Programs\ClipCord` for your account only and adds a Start menu entry. A desktop shortcut and launch at sign-in are optional and unchecked on first install. Neither installing nor uninstalling requires administrator rights.
-- **Portable** — Extract `ClipCord-v1.0.0-Portable.zip` and double-click `ClipCord.exe`. Quit the app before moving its folder. If launch at sign-in is enabled, turn it back on from the new location after moving.
+- **Installer** — Double-click `ClipCord-v1.0.1-Setup.exe` and follow the setup wizard (automatically matches English, Spanish, or Simplified Chinese based on your Windows display language, defaulting to English). ClipCord installs to `%LOCALAPPDATA%\Programs\ClipCord` for your account only and adds a Start menu entry. A desktop shortcut and launch at sign-in are optional and unchecked on first install. Neither installing nor uninstalling requires administrator rights.
+- **Portable** — Extract `ClipCord-v1.0.1-Portable.zip` and double-click `ClipCord.exe`. Quit the app before moving its folder. If launch at sign-in is enabled, turn it back on from the new location after moving.
 - **Switching and updating** — Save any screenshot you are editing, then right-click the ClipCord tray icon and choose **Quit ClipCord**. If launch at sign-in was enabled, the installer keeps that preference and updates the startup entry to point to the installed copy (you can uncheck it). Run a newer installer over the existing install to update. The installer never removes portable copies in other folders.
 - **Uninstalling the installer edition** — Find ClipCord in Windows Settings → **Apps** and uninstall it. Only the installed program files, shortcuts pointing to them, and the installer's startup entry are removed. Screenshots, notes, and personal settings stay intact, and portable copies continue to work.
 

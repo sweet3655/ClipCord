@@ -238,6 +238,7 @@ namespace ClipCord
         public LineWindow(Line line)
         {
             this.line = line;
+            line.DialogOwner = this;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;

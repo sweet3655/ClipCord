@@ -18,7 +18,7 @@ ShowUninstDetails nevershow
 !include "WordFunc.nsh"
 
 !define NAME "ClipCord"
-!define VERSION "1.0.0"
+!define VERSION "1.0.1"
 !define EXE "ClipCord.exe"
 !define UNEXE "Uninstall.exe"
 !define BIN "..\build"

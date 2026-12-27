@@ -126,7 +126,7 @@ namespace ClipCord
         void OfferCatching()
         {
             Settings.Set("catchOffered", true);
-            var answer = MessageBox.Show(
+            var answer = Prompts.Show(panel,
                 Loc.L("Screenshots will hang on the line the instant you take them, with Win+Shift+S or PrtScn, " +
                       "without saving them by hand and without piling up on your Desktop. Drag one to a folder to keep it, " +
                       "or discard it with the cross. You can turn this off from the tray icon.",
