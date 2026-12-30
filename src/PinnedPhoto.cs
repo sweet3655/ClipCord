@@ -56,7 +56,7 @@ namespace CordShelf
             if (closed || loading) return;
             int target = TargetEdge(VisualTreeHelper.GetDpi(this).DpiScaleX);
             var current = (BitmapSource)photo.Source;
-            int edge = Math.Max(current.PixelWidth, current.PixelHeight);
+            int edge = current == null ? 0 : Math.Max(current.PixelWidth, current.PixelHeight);
             if (target <= edge + 1 && target >= edge * .8) return;
             loading = true;
             var next = await Task.Run(() => Pegged.SafeWriteTime(path) == stamp
@@ -77,6 +77,11 @@ namespace CordShelf
             ImageLifetime.Retire(current, true);
         }
 
+        internal void AdjustOpacity(int delta)
+        {
+            Opacity = Math.Round(Math.Max(.2, Math.Min(1, Opacity + (delta > 0 ? .08 : -.08))), 2);
+        }
+
         public static void ShowPhoto(Line line, Guid id)
         {
             var item = line.Find(id);
@@ -92,10 +97,13 @@ namespace CordShelf
             win.ShowInTaskbar = false;
             win.ShowActivated = false;
             win.WindowStyle = WindowStyle.None;
+            // WPF owns the layered surface. Set this before EnsureHandle.
+            win.AllowsTransparency = true;
             win.ResizeMode = ResizeMode.NoResize;
             win.Topmost = true;
             win.Background = new SolidColorBrush(Color.FromRgb(27,48,66));
             var screen = Screens.UnderPointer();
+            if (screen == null) { win.Close(); return; }
             var area = screen.WorkingArea;
             double scale = Screens.ScaleOf(screen);
             double initial = Math.Min(Math.Min(1, MaxEdge / Math.Max(size.Width, size.Height)),
@@ -104,11 +112,11 @@ namespace CordShelf
             win.Height = Math.Max(48, size.Height * initial / scale + 4);
             var root = new Grid();
             var photo = win.photo;
-            photo.Source = Thumbnails.Load(path, win.TargetEdge(scale), size);
+            photo.Source = item.Thumb;
             if (photo.Source == null) { win.Close(); line.Prune(); return; }
             RenderOptions.SetBitmapScalingMode(photo, BitmapScalingMode.HighQuality);
             root.Children.Add(photo);
-            var close = new Button { Content = "×", Width = 26, Height = 26, FontSize = 16,
+            var close = new Button { Visibility = Visibility.Hidden, Content = "×", Width = 26, Height = 26, FontSize = 16,
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(5), ToolTip = Loc.L("Close pin", "Cerrar", "关闭贴图，保留原图") };
             root.Children.Add(close);
@@ -118,11 +126,12 @@ namespace CordShelf
             photo.MouseLeftButtonDown += (s,e) => { if (e.LeftButton == MouseButtonState.Pressed) win.DragMove(); };
             win.MouseWheel += (s,e) => {
                 if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
-                    win.Opacity = Math.Max(.2, Math.Min(1, win.Opacity + (e.Delta > 0 ? .08 : -.08)));
+                    win.AdjustOpacity(e.Delta);
                 else
                 {
                     double factor = e.Delta > 0 ? 1.12 : 1 / 1.12;
                     var here = Screens.UnderPointer();
+                    if (here == null) return;
                     double dpi = Screens.ScaleOf(here);
                     if (win.Width * factor < 45 || win.Height * factor < 35 ||
                         win.Width * factor > here.WorkingArea.Width / dpi || win.Height * factor > here.WorkingArea.Height / dpi) return;
@@ -144,10 +153,14 @@ namespace CordShelf
                 open.Remove(id);
             };
             open.Add(id, win);
-            win.Show();
             int w = (int)Math.Ceiling(win.Width * scale), h = (int)Math.Ceiling(win.Height * scale);
-            Native.SetWindowPos(new WindowInteropHelper(win).Handle, Native.HWND_TOPMOST,
+            // Position the hidden HWND before the first frame and full decode.
+            win.WindowStartupLocation = WindowStartupLocation.Manual;
+            var handle = new WindowInteropHelper(win).EnsureHandle();
+            Native.SetWindowPos(handle, Native.HWND_TOPMOST,
                 area.Right - w - 18, area.Top + (area.Height-h)/2, w, h, Native.SWP_NOACTIVATE);
+            win.Show();
+            win.ScheduleResize();
         }
     }
 }

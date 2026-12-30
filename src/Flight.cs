@@ -35,6 +35,7 @@ namespace CordShelf
         /// from and to are in device pixels; to is the card's frame on the line.
         public static void Fly(BitmapSource image, Rect from, Rect to, double tilt, Forms.Screen on, Action completion)
         {
+            if (on == null) { if (completion != null) completion(); return; }
             new Flight(image, from, to, tilt, on, false, completion).Show();
         }
 
@@ -43,6 +44,7 @@ namespace CordShelf
         /// further, fading, 0.55 s ease in.
         public static void Fall(BitmapSource image, Rect card, double tilt, Forms.Screen on)
         {
+            if (on == null) return;
             new Flight(image, card, card, tilt, on, true, null).Show();
         }
 
@@ -85,6 +87,7 @@ namespace CordShelf
             this.from = Local(from);
             this.to = Local(to);
             if (falling) UpdateFall(0); else Update(0);
+            Closed += delegate { ReleaseFrame(); };
             CompositionTarget.Rendering += OnFrame;
         }
 
@@ -116,11 +119,15 @@ namespace CordShelf
             return new Rect((px.X - PixelBounds.X) / Scale, (px.Y - PixelBounds.Y) / Scale, px.Width / Scale, px.Height / Scale);
         }
 
-        void Finish()
+        void ReleaseFrame()
         {
             CompositionTarget.Rendering -= OnFrame;
             ImageLifetime.Retire(photo.Source as BitmapSource);
             photo.Source = null;
+        }
+
+        void Finish()
+        {
             Close();
         }
 
@@ -216,6 +223,7 @@ namespace CordShelf
     {
         public static bool IsActive(Forms.Screen screen)
         {
+            if (screen == null) return false;
             IntPtr fg = Native.GetForegroundWindow();
             if (fg == IntPtr.Zero || fg == Native.GetShellWindow() || fg == Native.GetDesktopWindow()) return false;
             string cls = Native.ClassName(fg);

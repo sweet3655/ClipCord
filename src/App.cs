@@ -23,18 +23,7 @@ namespace CordShelf
         readonly DispatcherTimer mouseTimer = new DispatcherTimer(DispatcherPriority.Render);
         int lastLiveCount;
         Forms.Screen pendingScreen;
-        /// Recent captures: Win+PrtScn and the Windows 11 Snipping Tool both
-        /// save a file and fill the clipboard. Keep the first displayed file path stable for delayed uploads.
-        readonly List<KeyValuePair<DateTime, string>> recent = new List<KeyValuePair<DateTime, string>>();
-        BitmapSource editing;
-        readonly List<RecentEditedCapture> recentlyEdited = new List<RecentEditedCapture>();
-
-        sealed class RecentEditedCapture
-        {
-            public Thumbnails.Sample Original;
-            public DateTime Until;
-        }
-
+        readonly CaptureRouter captures;
         static bool CatchClipboard
         {
             get { return Settings.Get("catchClipboard"); }
@@ -50,36 +39,58 @@ namespace CordShelf
             panel.PlaceOnScreen();
             UpdateCapacity();
 
+            captures = new CaptureRouter(line, HangCapture);
             catcher = new ClipboardCatcher(Capture, Toggle, Snip, HangNote) { Enabled = CatchClipboard };
+            captures.Attach(catcher);
+            captures.UnverifiedFiles = delegate {
+                if (!shuttingDown) tray.ShowBalloonTip(4000, "CordShelf", Loc.L(
+                    "Unverified screenshots were left in the Screenshots folder. Drag them onto the line if needed.",
+                    "Las capturas sin verificar siguen en la carpeta de capturas. Puedes arrastrarlas al cordel.",
+                    "取消标注时有截图无法核对，已保留在系统截图文件夹。如需使用，可手动拖到绳上。"), Forms.ToolTipIcon.Info);
+            };
+            captures.SourceLost = delegate {
+                if (!shuttingDown) tray.ShowBalloonTip(5000, "CordShelf", String.Format(Loc.L(
+                    "Capture source unverified. Automatic capture paused for {0} seconds. You can retry the markup shortcut now.",
+                    "Origen sin verificar. Captura automática en pausa durante {0} segundos. Puedes repetir el atajo de edición ahora.",
+                    "无法核实截图来源，已暂停自动挂图 {0} 秒。可立即按标注快捷键重试。"), CaptureRouter.PairSeconds), Forms.ToolTipIcon.Info);
+            };
             LoadKey(ClipboardCatcher.HotKeyId, "lineKey", Shortcut.Toggle);
             LoadKey(ClipboardCatcher.SnipKeyId, "snipKey", Shortcut.DefaultSnip);
             LoadKey(ClipboardCatcher.NoteKeyId, "noteKey", Shortcut.DefaultNote);
-            StartWatcher();
             SetUpTray();
 
 
             line.OnFall = Fall;
+            line.BeforeAdd = delegate {
+                if (pendingScreen == null) pendingScreen = Screens.UnderPointer();
+                if (pendingScreen != null)
+                    line.MaxItems = Capacity(pendingScreen.WorkingArea.Width / Screens.ScaleOf(pendingScreen));
+            };
             line.Changed += ItemsChanged;
             panel.Sync();
             lastLiveCount = line.LiveCount;
 
             mouseTimer.Tick += delegate { Tick(); };
 
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += delegate
+            displayChanged = delegate
             {
+                if (panel.Dispatcher.HasShutdownStarted) return;
                 panel.Dispatcher.BeginInvoke(new Action(delegate
                 {
+                    if (shuttingDown) return;
                     preview.Hide();
-                    tray.Icon = AppIcon.Tray(Screens.ScaleOf(Forms.Screen.PrimaryScreen));
-                    panel.PlaceOnScreen(panel.Screen != null && Forms.Screen.AllScreens.Contains(panel.Screen) ? panel.Screen : null);
+                    UpdateTrayIcon();
+                    panel.PlaceOnScreen(Forms.Screen.AllScreens.FirstOrDefault(s => panel.Screen != null && s.DeviceName == panel.Screen.DeviceName));
                     UpdateCapacity();
                     if (line.Revealed) panel.Animate();
                 }));
             };
 
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += displayChanged;
             if (!Settings.Get("catchOffered")) After(1.2, OfferCatching);
 
-            if (lastLiveCount > 0 && !Settings.Get("lineHidden")) ShowLine(panel.Screen);
+            if (!Settings.Get("lineHidden") && panel.Screen != null) ShowLine(panel.Screen);
+            StartWatcher();
         }
 
         static void After(double seconds, Action action)
@@ -89,16 +100,25 @@ namespace CordShelf
             t.Start();
         }
 
+        readonly EventHandler displayChanged;
+        bool shuttingDown;
         public void Shutdown()
         {
+            shuttingDown = true;
+            if (!line.FlushPending()) Trace.Write("Card changes could not be saved on exit.");
+            if (!Settings.FlushSettings()) Trace.Write("Settings could not be saved on exit.");
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= displayChanged;
             mouseTimer.Stop();
             Gestures.Interacting -= preview.Hide;
             preview.Close();
 
             catcher.Dispose();
+            Sounds.Shutdown();
             if (watcher != null) watcher.Stop();
             tray.Visible = false;
+            var icon = tray.Icon;
             tray.Dispose();
+            if (icon != null) icon.Dispose();
         }
 
         // Catching screenshots
@@ -110,8 +130,9 @@ namespace CordShelf
             {
                 // Win+PrtScn captures the whole screen, so it can fly up from there.
                 var size = Thumbnails.PixelSizeOf(path);
-                WatchCapture(path, CaptureArea.Guess((int)size.Width, (int)size.Height, Native.GetForegroundWindow(), false));
+                return captures.Accept(path, CaptureArea.Guess((int)size.Width, (int)size.Height, Native.GetForegroundWindow(), false), false);
             }, line.Prune);
+            captures.Attach(watcher);
             watcher.Start();
         }
 
@@ -145,6 +166,7 @@ namespace CordShelf
         /// with ordinary clipboard catching switched off.
         void Snip()
         {
+            if (Gestures.MenuOpen || Gestures.IsDragging || !captures.Arm()) return;
             catcher.ArmForEditor();
             try { Process.Start("ms-screenclip:"); }
             catch (Exception)
@@ -165,58 +187,45 @@ namespace CordShelf
 
         void Capture(string path, Rect? from, bool edit)
         {
-            if (edit) EditCapture(path, from);
-            else HangCapture(path, from);
-        }
-
-        void WatchCapture(string path, Rect? from)
-        {
-            // A Snipping Tool capture can reach its saved-file notification
-            // while its clipboard copy is being edited. Keep it out of the
-            // line; only the copy in our inbox may be edited.
-            if (editing != null && Thumbnails.SamePicture(editing, path)) return;
-            recentlyEdited.RemoveAll(c => c.Until < DateTime.UtcNow);
-            if (recentlyEdited.Count > 0)
-            {
-                var sample = Thumbnails.Sample.Read(path);
-                if (recentlyEdited.Any(c => c.Original.Matches(sample))) return;
-            }
-            HangCapture(path, from);
-        }
-
-        void EditCapture(string path, Rect? from)
-        {
+            if (!edit) { captures.Accept(path, from, true); return; }
             var original = Thumbnails.Load(path, 0);
-            var previous = editing;
-            editing = original;
-            bool saved;
+            Guid session = Guid.Empty;
             try
             {
-                saved = ImageEditor.Edit(original, delegate { return path; });
-                if (saved)
-                {
-                    // A delayed Windows auto-save can arrive after markup. Remember
-                    // its colours briefly without keeping the decoded original.
-                    var sample = Thumbnails.Sample.Read(original);
-                    if (sample != null)
-                    {
-                        recentlyEdited.Add(new RecentEditedCapture { Original = sample, Until = DateTime.UtcNow.AddSeconds(10) });
-                        After(10.2, delegate { recentlyEdited.RemoveAll(r => r.Until <= DateTime.UtcNow); });
-                    }
-                }
+                session = captures.BeginEdit(original);
+                if (session == Guid.Empty) return;
+                EditCapture(path, from, original);
             }
             finally
             {
-                editing = previous;
+                captures.EndEdit(session);
                 ImageLifetime.Retire(original, true);
             }
-            if (saved) HangCapture(path, from);
-            else if (Line.InInbox(path))
+        }
+
+        void EditCapture(string path, Rect? from, BitmapSource original)
+        {
+            if (Gestures.MenuOpen)
             {
-                // Cancelling a CordShelf-owned capture should leave no orphan.
-                // A Windows-owned twin, if any, remains exactly as Windows made it.
-                try { File.Delete(path); }
-                catch (Exception) { }
+                tray.ShowBalloonTip(3000, "CordShelf", Loc.L("Editor busy. Capture saved at ",
+                    "Editor ocupado. Captura guardada en ", "窗口正在使用中，截图保留在 ") + path, Forms.ToolTipIcon.Info);
+                return;
+            }
+            if (original == null)
+            {
+                tray.ShowBalloonTip(4000, "CordShelf", Loc.L("Cannot open capture. File kept: ",
+                    "No se pudo abrir. Archivo conservado: ", "无法打开截图，文件已保留在 ") + path, Forms.ToolTipIcon.Warning);
+                return;
+            }
+            if (Gestures.Modal(() => ImageEditor.Edit(original, delegate { return path; })))
+            {
+                HangCapture(path, from);
+            }
+            else
+            {
+                // Cancellation is not permission to delete or share an unedited capture.
+                tray.ShowBalloonTip(3000, "CordShelf", Loc.L("Editing cancelled. Original kept: ",
+                    "Edición cancelada. Original conservado: ", "已取消标注，原图保留在 ") + path, Forms.ToolTipIcon.Info);
             }
         }
 
@@ -229,9 +238,8 @@ namespace CordShelf
 
         void ChangeKey(int id, string setting, string title)
         {
-
+            if (Gestures.MenuOpen || Gestures.IsDragging) return;
             var before = catcher.KeyOf(id);
-            catcher.SuspendKey(id);
             var dialog = new ShortcutDialog(title, before, key =>
             {
                 if (id == ClipboardCatcher.HotKeyId && key == null)
@@ -247,8 +255,9 @@ namespace CordShelf
                 Settings.SetString(setting, key == null ? "none" : key.ToString());
                 return null;
             });
-            dialog.ShowDialog();
-            if (!dialog.Applied) catcher.SetKey(id, before);
+            catcher.SuspendKey(id);
+            try { Gestures.Modal(() => dialog.ShowDialog() == true); }
+            finally { if (!dialog.Applied) catcher.SetKey(id, before); }
         }
 
         /// The note shortcut: the text on the clipboard hangs as a sticky
@@ -274,10 +283,11 @@ namespace CordShelf
                 return;
             }
             // The same text again just shows the note already there.
-            var same = line.Items.FirstOrDefault(i => !i.Falling && i.IsNote && Notes.Read(i.Path) == text);
+            var same = line.Items.FirstOrDefault(i => !i.Falling && i.IsNote && Notes.SameText(i.Path, text));
             if (same != null)
             {
-                ShowLine(null);
+                var screen = Screens.UnderPointer();
+                if (screen != null && !FullScreen.IsActive(screen)) ShowLine(screen);
                 return;
             }
             try
@@ -286,52 +296,13 @@ namespace CordShelf
                 line.Hang(Notes.Create(text));
             }
             catch (Exception) { System.Media.SystemSounds.Beep.Play(); }
+            finally { pendingScreen = null; }
         }
 
-        /// The capture this one is a second copy of, if any: taken within a
-        /// few seconds, one caught from the clipboard and the other saved by
-        /// Windows, with the same picture. Two captures from the same source
-        /// are always two captures, however alike.
-        string TwinOf(string path)
+        // Only the edited export goes straight here. Ordinary arrivals are
+        // routed through CaptureRouter before becoming draggable.
+        Guid HangCapture(string path, Rect? from)
         {
-            var now = DateTime.UtcNow;
-            recent.RemoveAll(r => (now - r.Key).TotalSeconds > 4);
-            bool caught = Line.InInbox(path);
-            var twin = recent.Select(r => r.Value)
-                             .FirstOrDefault(p => Line.InInbox(p) != caught && File.Exists(p) && Thumbnails.SamePicture(p, path));
-            if (twin == null) recent.Add(new KeyValuePair<DateTime, string>(now, path));
-            return twin;
-        }
-
-        // A browser can read the dropped path long after the drop event.
-        // Preserve the first path shown to the user. Only discard a *new*,
-        // unseen clipboard duplicate when Windows got there first.
-        void FoldTwins(string path, string twin)
-        {
-            if (!Line.InInbox(path)) return;
-            string copy = path;
-            string saved = twin;
-            try { File.Delete(copy); }
-            catch (Exception) { }
-            recent.RemoveAll(r => r.Value == copy);
-            if (!recent.Any(r => r.Value == saved)) recent.Add(new KeyValuePair<DateTime, string>(DateTime.UtcNow, saved));
-        }
-
-        // The capture flying to the line
-
-        /// A new screenshot lifts off from where it was taken and flies to its
-        /// place on the line. Without a known capture area it simply drops in.
-        void HangCapture(string path, Rect? from)
-        {
-            string twin;
-            try { twin = TwinOf(path); }
-            catch (Exception) { twin = null; }
-            Trace.Write("capture " + path + " twin=" + twin);
-            if (twin != null)
-            {
-                FoldTwins(path, twin);
-                return;
-            }
             if (from.HasValue)
             {
                 var r = from.Value;
@@ -342,9 +313,10 @@ namespace CordShelf
             if (!Settings.Get("fullMotion")) from = null;
             Guid id = line.Hang(path, false, from.HasValue);
             if (id == Guid.Empty) pendingScreen = null;
-            if (id == Guid.Empty || !from.HasValue) return;
+            if (id == Guid.Empty || !from.HasValue) return id;
             // Let the line come down and lay out before measuring the landing spot.
             After(0.03, delegate { Fly(id, from.Value); });
+            return id;
         }
 
         void Fly(Guid id, Rect from)
@@ -383,7 +355,7 @@ namespace CordShelf
             {
                 var display = pendingScreen ?? Screens.UnderPointer();
                 pendingScreen = null;
-                if (!FullScreen.IsActive(display)) ShowLine(display);
+                if (display != null && !FullScreen.IsActive(display)) ShowLine(display);
             }
             if (line.Revealed)
             {
@@ -393,7 +365,7 @@ namespace CordShelf
                 {
                     preview.Hide();
                     line.HoverId = Guid.Empty;
-                    panel.SetClickThrough(true);
+                    if (!panel.EditingZone) panel.SetClickThrough(true);
                 }
             }
         }
@@ -414,7 +386,7 @@ namespace CordShelf
 
         void TrackPointer()
         {
-            // Even an empty line has a drop target and an Add button.
+            // Continue detecting knot hover on an empty line.
             mouseTimer.Interval = TimeSpan.FromMilliseconds(line.LiveCount == 0 ? 80 : 32);
             mouseTimer.Start();
         }
@@ -425,6 +397,10 @@ namespace CordShelf
             if (Gestures.IsDragging || Gestures.MenuOpen) return;
             if (!line.Revealed) { ShowLine(null); return; }
             mouseTimer.Stop();
+            panel.CancelPress();
+            panel.CancelKnot();
+            panel.EndZoneEdit(false);
+            panel.CloseTools();
             panel.ArmFileDrop(false);
             preview.Hide();
             line.HoverId = Guid.Empty;
@@ -437,13 +413,47 @@ namespace CordShelf
         void Tick()
         {
             if (!line.Revealed) return;
+            if (Gestures.MenuOpen) { preview.Hide(); return; }
+            if (panel.KnotPressed)
+            {
+                preview.Hide();
+                if ((Native.GetAsyncKeyState(0x1B) & 0x8000) != 0) panel.CancelKnot();
+                return;
+            }
             if (Gestures.IsDragging && (Native.GetAsyncKeyState(0x1B) & 0x8000) != 0)
                 panel.CancelSort();
             var mouse = Screens.Cursor();
+            if (panel.EditingZone)
+            {
+                preview.Hide();
+                if ((Native.GetAsyncKeyState(0x1B) & 0x8000) != 0) panel.EndZoneEdit(false);
+                return;
+            }
             bool left = (Native.GetAsyncKeyState(Native.VK_LBUTTON) & 0x8000) != 0;
-            panel.ArmFileDrop(left && panel.PixelBounds.Contains(mouse.X, mouse.Y) &&
-                panel.ToLocal(mouse).Y <= LineWindow.DropHeight && line.PressedId == Guid.Empty &&
-                !Gestures.IsDragging && !Gestures.MenuOpen);
+            if (!left) panel.RejectedDrag = false;
+            // A captured action or swatch owns this press through mouse-up.
+            if (System.Windows.Input.Mouse.Captured != null && line.PressedId == Guid.Empty && !Gestures.IsDragging)
+            {
+                preview.Hide();
+                return;
+            }
+            if (left && line.PressedId == Guid.Empty && !Gestures.IsDragging && !Gestures.MenuOpen &&
+                System.Windows.Input.Mouse.Captured == null)
+            {
+                preview.Hide();
+                if (line.HoverId != Guid.Empty) { line.HoverId = Guid.Empty; panel.Animate(); }
+                panel.TrackDrop(panel.ToLocal(mouse));
+                return;
+            }
+            panel.ArmFileDrop(false);
+            if (!Gestures.IsDragging && !Gestures.MenuOpen && line.PressedId == Guid.Empty &&
+                panel.HoverTools(panel.ToLocal(mouse), DateTime.UtcNow))
+            {
+                preview.Hide();
+                if (line.HoverId != Guid.Empty) { line.HoverId = Guid.Empty; panel.Animate(); }
+                panel.SetClickThrough(false);
+                return;
+            }
             if (line.HoverId == Guid.Empty && line.PressedId == Guid.Empty && !Gestures.IsDragging &&
                 !panel.PixelBounds.Contains(mouse.X, mouse.Y))
             {
@@ -465,7 +475,7 @@ namespace CordShelf
             }
             Guid over = panel.PhotoAt(mouse);
             if (line.HoverId != over) { line.HoverId = over; panel.Animate(); }
-            panel.SetClickThrough(!panel.DropArmed && over == Guid.Empty && line.PressedId == Guid.Empty && !panel.OnTools(mouse));
+            panel.SetClickThrough(!panel.DropArmed && over == Guid.Empty && line.PressedId == Guid.Empty);
             if (over == Guid.Empty || buttonDown || line.PressedId != Guid.Empty)
                 preview.Hide();
             else
@@ -476,34 +486,60 @@ namespace CordShelf
             }
         }
 
-        void UpdateCapacity()
+        internal static int Capacity(double width)
         {
-            double usable = panel.DipWidth - 200;
-            line.MaxItems = Math.Max(3, Math.Min(12, (int)(usable / Layout.Spacing)));
+            return Math.Max(3, Math.Min(12, (int)((width - 200) / Layout.Spacing)));
+        }
+
+        void UpdateCapacity() { line.MaxItems = Capacity(panel.DipWidth); }
+
+        void UpdateTrayIcon()
+        {
+            var old = tray.Icon;
+            tray.Icon = AppIcon.Tray(Screens.ScaleOf(Forms.Screen.PrimaryScreen));
+            if (old != null) old.Dispose();
         }
 
         // Tray icon
 
         void SetUpTray()
         {
-            tray.Icon = AppIcon.Tray(Screens.ScaleOf(Forms.Screen.PrimaryScreen));
+            UpdateTrayIcon();
             tray.Text = Loc.L("CordShelf · drag down to attach", "CordShelf · arrastra para adjuntar", "CordShelf 图绳 · 横拖排位，向下拖出上传");
             tray.Visible = true;
             if (!catcher.Holds(ClipboardCatcher.HotKeyId)) tray.ShowBalloonTip(4000, "CordShelf", Loc.L("Shortcut unavailable. Change it in the tray menu.", "Cambia el atajo en el menú.", "显隐快捷键被占用，请右键托盘图标修改。"), Forms.ToolTipIcon.Warning);
             var menu = new Forms.ContextMenuStrip();
-            menu.Opening += delegate { BuildMenu(menu); };
+            menu.Opening += (s,e) => { if (Gestures.MenuOpen || Gestures.IsDragging) e.Cancel = true; else BuildMenu(menu); };
+            menu.Opened += delegate { Gestures.MenuOpen = true; preview.Hide(); };
+            menu.Closed += delegate { Gestures.MenuOpen = false; };
             BuildMenu(menu);
             tray.ContextMenuStrip = menu;
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left && !line.Revealed) ShowLine(null); };
         }
 
+        void OpenFolder(string path, bool create)
+        {
+            try
+            {
+                if (create) Directory.CreateDirectory(path);
+                else if (!Directory.Exists(path)) throw new DirectoryNotFoundException(path);
+                using (Process.Start("explorer.exe", "\"" + path + "\"")) { }
+            }
+            catch (Exception ex)
+            {
+                Trace.Write(ex.Message);
+                tray.ShowBalloonTip(4000, "CordShelf", Loc.L("Cannot open folder", "No se pudo abrir la carpeta",
+                    "无法打开文件夹") + Environment.NewLine + path, Forms.ToolTipIcon.Warning);
+            }
+        }
+
         void BuildMenu(Forms.ContextMenuStrip menu)
         {
-            menu.Items.Clear();
+            while (menu.Items.Count > 0) menu.Items[0].Dispose();
             Func<string, Action, Forms.ToolStripMenuItem> add = (title, action) =>
             {
                 var item = new Forms.ToolStripMenuItem(title);
-                item.Click += delegate { action(); };
+                item.Click += delegate { menu.Close(); action(); };
                 menu.Items.Add(item);
                 return item;
             };
@@ -516,6 +552,7 @@ namespace CordShelf
             add(LineWindow.FilesTitle, () => panel.PickFiles(false));
             add(LineWindow.FolderTitle, () => panel.PickFiles(true));
             add(LineWindow.PasteTitle, panel.PasteFiles);
+            add(LineWindow.EditTitle, delegate { ShowLine(null); panel.BeginZoneEdit(); });
             Func<int, string> keyText = id => catcher.KeyOf(id) == null ? Loc.L("none", "ninguno", "未设置")
                 : catcher.Holds(id) ? catcher.KeyOf(id).ToString()
                 : catcher.KeyOf(id) + Loc.L(" (in use by another app)", " (en uso por otra aplicación)", "（被其他程序占用）");
@@ -526,8 +563,11 @@ namespace CordShelf
             add(snipTitle + Loc.L(": ", ": ", "：") + keyText(snipId) + "…", () => ChangeKey(snipId, "snipKey", snipTitle));
             add(noteTitle + Loc.L(": ", ": ", "：") + keyText(noteId) + "…", () => ChangeKey(noteId, "noteKey", noteTitle));
 
-            add(Loc.L("Recycle pictures on line…", "Reciclar imágenes colgadas…", "回收绳上图片…"), line.RecycleVisible).Enabled = line.HangingPictures().Length > 0;
-            add(Loc.L("Take everything down", "Descolgar todo", "全部取下"), line.Clear).Enabled = line.LiveCount > 0;
+            add(line.HasSelection ? Loc.L("Recycle selected screenshots…","Reciclar selección…","回收所选截图…") :
+                Loc.L("Recycle pictures on line…", "Reciclar imágenes colgadas…", "回收绳上图片…"),
+                line.RecycleVisible).Enabled = line.BatchPictures(line.HasSelection).Length > 0;
+            if (line.HasSelection) add(LineWindow.ClearSelectionTitle, line.ClearSelection);
+            add(Loc.L("Take everything down", "Descolgar todo", "全部取下"), line.Clear).Enabled = line.CanClear;
 
             var catching = add(Loc.L("Handle screenshots", "Encargarse de las capturas", "接管截图"),
                                () => SetCatching(!CatchClipboard));
@@ -536,11 +576,20 @@ namespace CordShelf
                                          "Las capturas de Win+Mayús+S e ImprPant se cuelgan al instante",
                                          "将剪贴板中的纯图片保存到本机并挂在绳上");
 
+            string legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "ClipCord");
+            if (File.Exists(Path.Combine(legacy, "ClipCord.exe")) || File.Exists(Path.Combine(legacy, "Uninstall.exe")))
+            {
+                var openLegacy = add(Loc.L("Open ClipCord folder", "Abrir carpeta de ClipCord", "打开旧版 ClipCord 文件夹"),
+                    () => OpenFolder(legacy, false));
+                openLegacy.ToolTipText = Loc.L("Quit CordShelf before running Uninstall.exe",
+                    "Sal de CordShelf antes de ejecutar Uninstall.exe", "如需手动卸载，请先退出 CordShelf，再运行旧版 Uninstall.exe");
+            }
+
             add(Loc.L("Open screenshots folder", "Abrir carpeta de capturas", "打开截图文件夹"), () =>
             {
                 string folder = CatchClipboard ? Line.InboxFolder : watcher.Folder;
-                Directory.CreateDirectory(folder);
-                Process.Start("explorer.exe", "\"" + folder + "\"");
+                OpenFolder(folder, true);
             });
 
             menu.Items.Add(new Forms.ToolStripSeparator());
@@ -550,25 +599,52 @@ namespace CordShelf
             add(Loc.L("Open at login", "Abrir al iniciar sesión", "开机启动"), () =>
             {
                 try { Settings.OpensAtLogin = !Settings.OpensAtLogin; }
+                catch (InvalidOperationException ex) { tray.ShowBalloonTip(4000, "CordShelf", ex.Message, Forms.ToolTipIcon.Warning); }
                 catch (Exception) { System.Media.SystemSounds.Beep.Play(); }
             }).Checked = Settings.OpensAtLogin;
 
             menu.Items.Add(new Forms.ToolStripSeparator());
-            add(Loc.L("Quit CordShelf", "Salir de CordShelf", "退出 CordShelf"), () => Application.Current.Shutdown());
+            add(Loc.L("Quit CordShelf", "Salir de CordShelf", "退出 CordShelf"), delegate {
+                bool cardsSaved = line.FlushPending(), settingsSaved = Settings.FlushSettings();
+                if ((!cardsSaved || !settingsSaved) && Prompts.Show(panel, Loc.L(
+                    "Some settings or cards could not be saved. Quit anyway?",
+                    "No se pudieron guardar algunos ajustes o tarjetas. ¿Salir de todos modos?",
+                    "部分设置或卡片更改尚未保存，退出后可能恢复旧记录。仍要退出吗？"),
+                    "CordShelf", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    return;
+                Application.Current.Shutdown();
+            });
         }
     }
 
     static class Program
     {
+        static Mutex ReserveLegacyShortcuts()
+        {
+            while (true)
+            {
+                bool created;
+                var previous = new Mutex(true, @"Local\ClipCord.SingleInstance", out created);
+                if (created) return previous;
+                // Release our handle before retrying so the old mutex can disappear.
+                previous.Dispose();
+                string message = Loc.L(
+                    "Save your work and quit ClipCord from the tray, then click Retry.",
+                    "Guarda tu trabajo, sal de ClipCord desde la bandeja y pulsa Reintentar.",
+                    "旧版 ClipCord 正在运行。请保存标注，右键托盘图标退出旧版，再点「重试」。");
+                if (Forms.MessageBox.Show(message, "CordShelf", Forms.MessageBoxButtons.RetryCancel,
+                    Forms.MessageBoxIcon.Information) != Forms.DialogResult.Retry) return null;
+            }
+        }
+
         [STAThread]
         static void Main()
         {
-            bool first, previousFree;
-            // Older binaries share the three global shortcuts.
+            bool first;
             using (var mutex = new Mutex(true, @"Local\CordShelf.SingleInstance", out first))
-            using (var previous = new Mutex(true, @"Local\ClipCord.SingleInstance", out previousFree))
+            using (var previous = first ? ReserveLegacyShortcuts() : null)
             {
-                if (!first || !previousFree) return;
+                if (previous == null) return;
                 Screens.Init();
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 // A slip in one gesture should not take the line down with it.

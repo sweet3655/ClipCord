@@ -114,9 +114,31 @@ namespace CordShelf
         public readonly Pegged Item;
         readonly Line line;
         readonly Grid frameHost = new Grid();
+        Border selection;
+        internal void MarkSelected(bool active)
+        {
+            if (selection == null)
+            {
+                if (!active) return;
+                var accent = new SolidColorBrush(Color.FromRgb(0,112,101));
+                accent.Freeze();
+                selection = new Border {
+                    BorderBrush = accent, BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(Frame.Radius),
+                    IsHitTestVisible = false,
+                    Child = new Border {
+                        Background = accent, CornerRadius = new CornerRadius(10), Width = 20, Height = 20,
+                        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                        Child = new TextBlock { Text = "\u2713", Foreground = Brushes.White, FontWeight = FontWeights.Bold,
+                            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                    }
+                };
+                frameHost.Children.Add(selection);
+            }
+            selection.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        }
         readonly Border frame = new Border();
         readonly Image photo = new Image();
-        readonly Grid cross = new Grid();
+        readonly Grid cross;
         Border copiedLabel;
         StackPanel actions;
         /// Notes only: one dot per paper colour, the current one ticked.
@@ -127,7 +149,7 @@ namespace CordShelf
         readonly DropShadowEffect shadow = new DropShadowEffect { Direction = 270, Color = Colors.Black };
         readonly RotateTransform rotate = new RotateTransform();
         readonly ScaleTransform scale = new ScaleTransform(1, 1);
-        readonly ScaleTransform crossScale = new ScaleTransform(.6, .6, 10, 10);
+        readonly ScaleTransform crossScale;
         readonly TranslateTransform actionOffset = new TranslateTransform();
         readonly TranslateTransform copiedOffset = new TranslateTransform();
 
@@ -146,10 +168,10 @@ namespace CordShelf
         public CardView(Pegged item, Line line, double x)
         {
             Item = item;
+            IsHitTestVisible = false;
             this.line = line;
             X = new Spring(0.55, 0.78, x);
             Width = Layout.CardWidth;
-            cross.RenderTransform = crossScale;
             RenderTransform = rotate;
             rotate.CenterX = Layout.CardWidth / 2;
 
@@ -164,20 +186,26 @@ namespace CordShelf
             photo.Margin = new Thickness(Frame.Inset);
             frameHost.Children.Add(photo);
 
-            // The discard cross in the top left corner, shown on hover.
-            cross.Width = cross.Height = 20;
-            cross.HorizontalAlignment = HorizontalAlignment.Left;
-            cross.VerticalAlignment = VerticalAlignment.Top;
-            cross.Margin = new Thickness(3);
-            cross.IsHitTestVisible = false;
-            cross.Children.Add(new Ellipse { Fill = Frame.Glass(), Stroke = Frame.Edge(), StrokeThickness = 0.75 });
-            cross.Children.Add(new Path
+            if (item.Kind != CardKind.Folder)
             {
-                Data = Geometry.Parse("M0,0 L6,6 M6,0 L0,6"), Stroke = new SolidColorBrush(Color.FromRgb(40, 40, 40)),
-                StrokeThickness = 1.6, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            });
-            frameHost.Children.Add(cross);
+                // The discard cross in the top left corner, shown on hover.
+                cross = new Grid();
+                crossScale = new ScaleTransform(.6, .6, 10, 10);
+                cross.RenderTransform = crossScale;
+                cross.Width = cross.Height = 20;
+                cross.HorizontalAlignment = HorizontalAlignment.Left;
+                cross.VerticalAlignment = VerticalAlignment.Top;
+                cross.Margin = new Thickness(3);
+                cross.IsHitTestVisible = false;
+                cross.Children.Add(new Ellipse { Fill = Frame.Glass(), Stroke = Frame.Edge(), StrokeThickness = 0.75 });
+                cross.Children.Add(new Path
+                {
+                    Data = Geometry.Parse("M0,0 L6,6 M6,0 L0,6"), Stroke = new SolidColorBrush(Color.FromRgb(40, 40, 40)),
+                    StrokeThickness = 1.6, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                });
+                frameHost.Children.Add(cross);
+            }
 
             frameHost.RenderTransform = scale;
             frameHost.Background = Brushes.Transparent;
@@ -209,8 +237,7 @@ namespace CordShelf
                         Foreground = new SolidColorBrush(Color.FromRgb(40, 40, 40)),
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
                     });
-                    dot.MouseLeftButtonDown += (s, e) => { e.Handled = true; Gestures.NotifyInteracting(); };
-                    dot.MouseLeftButtonUp += (s, e) => { e.Handled = true; line.SetNoteColor(Item.Id, color); };
+                    BindClick(dot, () => line.SetNoteColor(Item.Id, color));
                     dot.MouseRightButtonUp += (s, e) => { e.Handled = true; };
                     swatchDots[i] = dot;
                     dots.Children.Add(dot);
@@ -287,6 +314,10 @@ namespace CordShelf
             photo.Clip = new RectangleGeometry(new Rect(0, 0, p.Width, p.Height), Frame.Radius - Frame.Inset, Frame.Radius - Frame.Inset);
             frameHost.Width = card.Width;
             frameHost.Height = card.Height;
+            // A very thin screenshot needs its entire surface for dragging.
+            // Its context menu and the selection toolbar remain available.
+            if (cross != null) cross.Visibility = card.Width >= 40 && card.Height >= 40
+                ? Visibility.Visible : Visibility.Collapsed;
             SetLeft(frameHost, (Layout.CardWidth - card.Width) / 2);
             SetTop(frameHost, Frame.CardOffsetBelowTop);
             scale.CenterX = card.Width / 2;
@@ -313,12 +344,21 @@ namespace CordShelf
             };
             Children.Add(copiedLabel);
 
-            // Copy and Open under the card, for when a click or a double click
-            // is not obvious. Shown on hover; they move and tilt with the card.
-            string copy = Item.IsReference ? Loc.L("Path", "Ruta", "路径") : Loc.L("Copy", "Copiar", "复制");
-            string open = Item.Kind == CardKind.File ? Loc.L("Locate", "Ver", "定位") : Loc.L("Open", "Abrir", "打开");
-            actions.Children.Add(ActionButton("", copy, () => line.Copy(Item.Id)));
-            actions.Children.Add(ActionButton("", open, () => line.Open(Item.Id)));
+            if (Item.Kind == CardKind.Folder)
+            {
+                actions.Children.Add(ActionButton("\uE8B7", Loc.L("Open", "Abrir", "打开"), () => line.Open(Item.Id)));
+                var remove = ActionButton("\uE77A", Loc.L("Take down", "Descolgar", "取下"), () => line.Drop(Item.Id));
+                remove.ToolTip = Loc.L("Remove the card only. Keep the folder and its contents.",
+                    "Quitar solo la tarjeta. Conservar la carpeta y su contenido.", "仅取下卡片，保留文件夹及其内容");
+                actions.Children.Add(remove);
+            }
+            else
+            {
+                string copy = Item.IsReference ? Loc.L("Path", "Ruta", "路径") : Loc.L("Copy", "Copiar", "复制");
+                string open = Item.Kind == CardKind.File ? Loc.L("Locate", "Ver", "定位") : Loc.L("Open", "Abrir", "打开");
+                actions.Children.Add(ActionButton("", copy, () => line.Copy(Item.Id)));
+                actions.Children.Add(ActionButton("", open, () => line.Open(Item.Id)));
+            }
             ((FrameworkElement)actions.Children[1]).Margin = new Thickness(6, 0, 0, 0);
             actions.Opacity = 0;
             actions.IsHitTestVisible = false;
@@ -346,6 +386,31 @@ namespace CordShelf
             SetTop(actions, row);
         }
 
+        // Keep the pointer off the external file-drag path until release.
+        static void BindClick(FrameworkElement target, Action act)
+        {
+            bool pressed = false;
+            target.MouseLeftButtonDown += (s,e) => {
+                e.Handled = true;
+                pressed = target.CaptureMouse();
+                Gestures.NotifyInteracting();
+            };
+            target.LostMouseCapture += delegate { pressed = false; };
+            target.Unloaded += delegate {
+                pressed = false;
+                if (target.IsMouseCaptured) target.ReleaseMouseCapture();
+            };
+            target.MouseLeave += delegate { pressed = false; };
+            target.MouseLeftButtonUp += (s,e) => {
+                e.Handled = true;
+                bool click = pressed && target.IsMouseCaptured && target.IsVisible &&
+                    target.IsHitTestVisible && target.InputHitTest(e.GetPosition(target)) != null;
+                pressed = false;
+                if (target.IsMouseCaptured) target.ReleaseMouseCapture();
+                if (click) act();
+            };
+        }
+
         /// A small glass pill with an icon and a word.
         static Border ActionButton(string glyph, string label, Action act)
         {
@@ -365,11 +430,9 @@ namespace CordShelf
                 Background = idle, BorderBrush = Frame.Edge(), BorderThickness = new Thickness(0.75), Child = row, Cursor = Cursors.Hand,
                 Effect = new DropShadowEffect { Direction = 270, ShadowDepth = 2, BlurRadius = 8, Opacity = 0.18 }
             };
-            bool down = false;
             b.MouseEnter += delegate { b.Background = lit; };
-            b.MouseLeave += delegate { b.Background = idle; down = false; };
-            b.MouseLeftButtonDown += (s, e) => { e.Handled = true; down = true; Gestures.NotifyInteracting(); };
-            b.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (down) act(); down = false; };
+            b.MouseLeave += delegate { b.Background = idle; };
+            BindClick(b, act);
             b.MouseRightButtonUp += (s, e) => { e.Handled = true; };
             return b;
         }
@@ -447,9 +510,14 @@ namespace CordShelf
             rotate.Angle = swing.Value + Item.Tilt;
             scale.ScaleX = scale.ScaleY = press.Value;
             Opacity = opacity;
+            bool interactive = !Item.Flying && !Item.Falling && opacity > 0;
+            if (IsHitTestVisible != interactive) IsHitTestVisible = interactive;
             frameHost.Opacity = dragging ? 0.85 : 1;
-            cross.Opacity = dragging ? 0 : crossOpacity;
-            crossScale.ScaleX = crossScale.ScaleY = 0.6 + 0.4 * crossOpacity;
+            if (cross != null)
+            {
+                cross.Opacity = dragging ? 0 : crossOpacity;
+                crossScale.ScaleX = crossScale.ScaleY = 0.6 + 0.4 * crossOpacity;
+            }
             if (actions == null)
             {
                 if (!hover && !copied) return;
@@ -476,7 +544,9 @@ namespace CordShelf
 
         public bool InCross(Point p)
         {
-            return p.X >= 0 && p.Y >= 0 && p.X < 26 && p.Y < 26;
+            if (cross == null || cross.Visibility != Visibility.Visible || cross.Opacity < .5 || line.DraggingId == Item.Id) return false;
+            var center = new Point(cross.Margin.Left + cross.Width / 2, cross.Margin.Top + cross.Height / 2);
+            return (p - center).Length <= cross.Width * crossScale.ScaleX / 2;
         }
 
     }

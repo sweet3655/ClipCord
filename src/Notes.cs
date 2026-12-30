@@ -72,10 +72,39 @@ namespace CordShelf
             catch (Exception) { return null; }
         }
 
+        internal static bool SameText(string path, string text)
+        {
+            try
+            {
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(fs, Encoding.UTF8, true))
+                {
+                    var buffer = new char[4096];
+                    int offset = 0, n;
+                    while ((n = reader.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        if (text.Length - offset < n) return false;
+                        for (int i = 0; i < n; i++) if (buffer[i] != text[offset+i]) return false;
+                        offset += n;
+                    }
+                    return offset == text.Length;
+                }
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        static string LegacyColor(string path)
+        {
+            return "noteColor:" + Path.GetFileName(path);
+        }
+
         public static int ColorOf(string path)
         {
             int c;
-            return int.TryParse(Settings.GetString(ColorKey(path)), out c) ? Clamp(c) : 0;
+            string value = Settings.GetString(ColorKey(path));
+            if (value == null && IsNote(path)) value = Settings.GetString(LegacyColor(path));
+            return int.TryParse(value, out c) ? Clamp(c) : 0;
         }
 
         public static void SetColor(string path, int color)
@@ -83,13 +112,47 @@ namespace CordShelf
             Settings.SetString(ColorKey(path), Clamp(color).ToString());
         }
 
-        static string ColorKey(string path) { return "noteColor:" + System.IO.Path.GetFileName(path); }
+        static string ColorKey(string path)
+        {
+            return "notePath:" + BitConverter.ToString(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())).Replace("-", "");
+        }
+
+        internal static void Forget(string path)
+        {
+            if (IsNote(path) && Settings.GetString(LegacyColor(path)) != null)
+            {
+                string other = Path.Combine(String.Equals(Path.GetDirectoryName(path), Folder, StringComparison.OrdinalIgnoreCase)
+                    ? previousFolder : Folder, Path.GetFileName(path));
+                if (File.Exists(other) && Settings.GetString(ColorKey(other)) == null)
+                    SetColor(other, ColorOf(other));
+                Settings.SetString(LegacyColor(path), null);
+            }
+            Settings.SetString(ColorKey(path), null);
+        }
 
         /// The note as drawn on its card, or null if the file cannot be read.
+        internal static string ReadPrefix(string path)
+        {
+            try
+            {
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(fs, Encoding.UTF8, true))
+                {
+                    char[] prefix = new char[1024];
+                    return new string(prefix, 0, reader.ReadBlock(prefix, 0, prefix.Length));
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
         public static BitmapSource Thumb(string path)
         {
-            string text = Read(path);
-            return text == null ? null : Render(text, ColorOf(path));
+            try
+            {
+                var text = ReadPrefix(path);
+                return text == null ? null : Render(text, ColorOf(path));
+            }
+            catch (Exception) { return null; }
         }
 
         /// A sheet of paper, 136 by 88 points, drawn at three times that so it
@@ -103,6 +166,8 @@ namespace CordShelf
             var edge = Palette[color, 1];
             var ink = new SolidColorBrush(Palette[color, 2]);
 
+            if (text != null && text.Length >= 1024)
+                text = text.Substring(0, Char.IsHighSurrogate(text[1023]) ? 1023 : 1024);
             text = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Replace('\t', ' ').Trim();
             bool brief = text.Length <= 24 && text.IndexOf('\n') < 0;
 

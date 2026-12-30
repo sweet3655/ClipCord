@@ -4,14 +4,16 @@ param([string]$MakeNSIS = 'makensis.exe')
 $ErrorActionPreference = 'Stop'
 $compiler = (Get-Command $MakeNSIS -CommandType Application -ErrorAction Stop).Source
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$tag = 'v1.0.1'
+$tag = 'v' + (Select-String -Path (Join-Path $PSScriptRoot 'src/Version.cs') -Pattern 'Number = "([0-9.]+)"').Matches[0].Groups[1].Value
+$stage = $null
 $prefix = "CordShelf-$tag"
 Push-Location $PSScriptRoot
 try {
-    & .\build-installer.ps1 -MakeNSIS $compiler
+    & .\build.ps1
     & .\test.ps1
     & .\test-installer.ps1 -MakeNSIS $compiler
 
+    & .\build-installer.ps1 -MakeNSIS $compiler -UseExistingBuild
     $root = (Get-Location).Path
     $stage = Join-Path $root ('build\pack-' + [Guid]::NewGuid().ToString('N'))
     $portable = Join-Path $stage 'portable'
@@ -27,9 +29,10 @@ try {
     Copy-Item -LiteralPath 'docs\usage.zh-CN.md' -Destination (Join-Path $portable 'USAGE.zh-CN.txt')
 
     # Allow-list sources, never ship a local profile, trace, config or test output.
-    $files = @('.gitignore','LICENSE','README.md','README.zh-CN.md','build.cmd','build.ps1','test.ps1',
+    $files = @('.gitignore','LICENSE','README.md','README.zh-CN.md','RELEASE.md','build.cmd','build.ps1','test.ps1',
                'build-installer.ps1','test-installer.ps1','pack-release.ps1','drag-and-drop-test-拖放自测.html',
-               'src\app.manifest','installer\CordShelf.nsi','docs\icon.png','docs\preview.png','docs\usage.md','docs\usage.zh-CN.md')
+               'src\app.manifest','installer\CordShelf.nsi','docs\icon.png','docs\preview.png','docs\preview.zh-CN.png',
+               'docs\usage.md','docs\usage.zh-CN.md')
     foreach ($dir in @('src','tests','tools')) {
         foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter '*.cs' -File)) {
             $files += "$dir\$($f.Name)"
@@ -40,7 +43,6 @@ try {
         New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
         Copy-Item -LiteralPath $item -Destination $dest
     }
-    Copy-Item -LiteralPath "build\$prefix-Setup.exe" -Destination $out -Force
     foreach ($kind in @('Portable','Source')) {
         $tree = Join-Path $stage $kind
         $archive = Join-Path $stage "$prefix-$kind.zip"
@@ -57,8 +59,11 @@ try {
                 throw "Archive mismatch $relative"
             }
         }
-        Copy-Item -LiteralPath $archive -Destination $out -Force
         Write-Host "$kind verified - $($copies.Count) files"
+    }
+    Copy-Item -LiteralPath "build\$prefix-Setup.exe" -Destination $out -Force
+    foreach ($kind in @('Portable','Source')) {
+        Copy-Item -LiteralPath (Join-Path $stage "$prefix-$kind.zip") -Destination $out -Force
     }
     $checksums = foreach ($name in @("$prefix-Setup.exe","$prefix-Portable.zip","$prefix-Source.zip")) {
         $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $out $name)).Hash.ToLowerInvariant()
@@ -67,4 +72,13 @@ try {
     [IO.File]::WriteAllText((Join-Path $out 'SHA256SUMS.txt'),($checksums -join [char]10)+[char]10,[Text.Encoding]::ASCII)
     Write-Host "Release assets ready in $out"
 }
-finally { Pop-Location }
+finally {
+    Pop-Location
+    if ($stage -and (Test-Path -LiteralPath $stage)) {
+        $resolved = (Resolve-Path -LiteralPath $stage).Path
+        $parent = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'build')).Path
+        if ((Split-Path -Parent $resolved) -eq $parent -and (Split-Path -Leaf $resolved) -match '^pack-[0-9a-f]{32}$') {
+            Remove-Item -LiteralPath $resolved -Recurse -Force
+        }
+    }
+}

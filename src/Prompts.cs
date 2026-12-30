@@ -27,7 +27,14 @@ namespace CordShelf
             uint style = (uint)buttons | (uint)icon | MB_TOPMOST | MB_SETFOREGROUND;
             if (buttons == MessageBoxButton.YesNo && defaultButton == MessageBoxResult.No)
                 style |= MB_DEFBUTTON2;
-            return (MessageBoxResult)MessageBoxW(handle, text, title, style);
+            bool previous = Gestures.MenuOpen;
+            Gestures.MenuOpen = true;
+            try
+            {
+                Gestures.NotifyInteracting();
+                return (MessageBoxResult)MessageBoxW(handle, text, title, style);
+            }
+            finally { Gestures.MenuOpen = previous; }
         }
     }
 }

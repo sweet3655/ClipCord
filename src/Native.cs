@@ -74,11 +74,14 @@ namespace CordShelf
         public static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags,
                                                       IntPtr token, out IntPtr path);
 
-        public static void SetExStyle(IntPtr hwnd, int flags, bool on)
+        public static bool SetExStyle(IntPtr hwnd, int flags, bool on)
         {
+            if (hwnd == IntPtr.Zero) return false;
             int style = GetWindowLong(hwnd, GWL_EXSTYLE);
             int next = on ? (style | flags) : (style & ~flags);
-            if (next != style) SetWindowLong(hwnd, GWL_EXSTYLE, next);
+            if (next != style && SetWindowLong(hwnd, GWL_EXSTYLE, next) == 0 &&
+                GetWindowLong(hwnd, GWL_EXSTYLE) != next) return false;
+            return true;
         }
 
         public static string ClassName(IntPtr hwnd)
@@ -93,13 +96,13 @@ namespace CordShelf
         public static string ScreenshotsFolder()
         {
             var id = new Guid("b7bede81-df94-4682-a7d8-57a52620b86f");
-            IntPtr p;
-            if (SHGetKnownFolderPath(id, 0, IntPtr.Zero, out p) == 0)
+            IntPtr p = IntPtr.Zero;
+            try
             {
-                string path = Marshal.PtrToStringUni(p);
-                Marshal.FreeCoTaskMem(p);
-                return path;
+                if (SHGetKnownFolderPath(id, 0, IntPtr.Zero, out p) == 0 && p != IntPtr.Zero)
+                    return Marshal.PtrToStringUni(p);
             }
+            finally { if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p); }
             return System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
         }

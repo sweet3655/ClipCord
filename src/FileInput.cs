@@ -11,60 +11,121 @@ namespace CordShelf
     partial class LineWindow
     {
         internal static string FilesTitle { get { return Loc.L("Add files…", "Añadir archivos…", "挂文件…"); } }
-        internal static string FolderTitle { get { return Loc.L("Add a folder…", "Añadir carpeta…", "挂文件夹…"); } }
+        internal static string FolderTitle { get { return Loc.L("Add an existing folder…", "Añadir carpeta existente…", "挂已有文件夹…"); } }
         internal static string PasteTitle { get { return Loc.L("Add copied files and folders", "Añadir elementos copiados", "挂上已复制的文件和文件夹"); } }
 
-        internal const double DropHeight = 110;
-        readonly Border dropBand = new Border { Height = DropHeight, Visibility = Visibility.Collapsed };
-        readonly Brush ready = new SolidColorBrush(Color.FromArgb(2, 0, 120, 134));
-        readonly Brush accepting = new SolidColorBrush(Color.FromArgb(42, 0, 145, 142));
-        internal bool DropArmed { get { return dropBand.Visibility == Visibility.Visible; } }
+        internal bool RejectedDrag;
+        bool retryWithoutShift;
+        // WPF needs a hit-testable pixel to receive OLE DragEnter. A press alone
+        // only arms this probe. The visible overlay never participates in hit testing.
+        readonly Border dropProbe = new Border {
+            Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)),
+            AllowDrop = true, Visibility = Visibility.Collapsed };
+        readonly Border dropBand = new Border {
+            CornerRadius = new CornerRadius(16), Background = jade,
+            IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+            Child = Label(Loc.L("Release to hang", "Suelta aquí", "松手挂上"), 16, Brushes.White) };
+        internal bool DropArmed { get { return dropProbe.Visibility == Visibility.Visible; } }
+        internal bool DropHintVisible { get { return dropBand.Visibility == Visibility.Visible; } }
 
-        // Layered windows pass entirely transparent pixels through to other
-        // applications. Only give the rope a hit surface during an inbound drag.
+        internal void TrackDrop(Point p)
+        {
+            CloseTools();
+            if (!ZoneBounds.Contains(p) || (retryWithoutShift && (Native.GetAsyncKeyState(0x10)&0x8000)==0))
+            {
+                RejectedDrag = false;
+                retryWithoutShift = false;
+            }
+            ArmFileDrop(!RejectedDrag && !EditingZone && ZoneBounds.Contains(p));
+            SetClickThrough(!DropArmed);
+        }
+
         internal void ArmFileDrop(bool enable)
         {
             if (enable == DropArmed) return;
-            dropBand.Width = DipWidth;
-            dropBand.Background = ready;
-            dropBand.Visibility = enable ? Visibility.Visible : Visibility.Collapsed;
+            dropBand.Visibility = Visibility.Collapsed;
+            if (enable)
+            {
+                var r = ZoneBounds;
+                dropProbe.Width = dropBand.Width = r.Width;
+                dropProbe.Height = dropBand.Height = r.Height;
+                Canvas.SetLeft(dropProbe, r.X);
+                Canvas.SetTop(dropProbe, r.Y);
+                Canvas.SetLeft(dropBand, r.X);
+                Canvas.SetTop(dropBand, r.Y);
+            }
+            dropProbe.Visibility = enable ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        bool AtTarget(DragEventArgs e)
+        {
+            return DropArmed && !RejectedDrag && !EditingZone &&
+                ZoneBounds.Contains(e.GetPosition((Canvas)Content));
         }
 
         void InitFileDrop(Canvas root)
         {
             AllowDrop = true;
+            root.Children.Add(dropProbe);
             root.Children.Add(dropBand);
             PreviewDragEnter += Incoming;
             PreviewDragOver += Incoming;
-            PreviewDragLeave += delegate { dropBand.Background = ready; };
+            PreviewDragLeave += delegate { dropBand.Visibility = Visibility.Collapsed; };
             PreviewDrop += delegate(object sender, DragEventArgs e)
             {
                 e.Handled = true;
                 e.Effects = DragDropEffects.None;
+                var paths = AtTarget(e) ? DropPaths(e.Data, e.AllowedEffects) : null;
                 ArmFileDrop(false);
-                if (!CanAccept(e.Data, e.AllowedEffects)) return;
+                SetClickThrough(true);
+                if (paths == null) return;
                 try
                 {
-                    string[] paths = e.Data.GetData(DataFormats.FileDrop, false) as string[];
-                    if (paths != null && line.HangPaths(paths) > 0) e.Effects = DragDropEffects.Copy;
+                    if (line.HangPaths(paths) > 0) e.Effects = DragDropEffects.Copy;
                 }
                 catch (Exception) { System.Media.SystemSounds.Beep.Play(); }
             };
         }
 
+        bool CanCopy(DragDropEffects effects)
+        {
+            return line.Revealed && !EditingZone && !Gestures.IsDragging && !Gestures.MenuOpen &&
+                   (effects & DragDropEffects.Copy) != 0;
+        }
+
+        string[] DropPaths(IDataObject data, DragDropEffects effects)
+        {
+            if (!CanCopy(effects) || data == null) return null;
+            try
+            {
+                // Virtual Shell items may advertise a file format but yield no usable paths.
+                if (!data.GetDataPresent(DataFormats.FileDrop, false)) return null;
+                var paths = data.GetData(DataFormats.FileDrop, false) as string[];
+                return paths != null && paths.Any(line.CanHangPath) ? paths : null;
+            }
+            catch (Exception) { return null; }
+        }
+
         internal bool CanAccept(IDataObject data, DragDropEffects effects)
         {
-            if (!line.Revealed || Gestures.IsDragging || Gestures.MenuOpen ||
-                (effects & DragDropEffects.Copy) == 0) return false;
-            try { return data != null && data.GetDataPresent(DataFormats.FileDrop, false); }
-            catch (Exception) { return false; }
+            return DropPaths(data, effects) != null;
         }
 
         void Incoming(object sender, DragEventArgs e)
         {
-            bool ok = CanAccept(e.Data, e.AllowedEffects);
-            e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
-            dropBand.Background = ok ? accepting : ready;
+            // Validate on entry and on release, not on every mouse move over a network file.
+            bool here = AtTarget(e);
+            bool accepted = here && (e.RoutedEvent == DragDrop.PreviewDragOverEvent && DropHintVisible
+                ? CanCopy(e.AllowedEffects) : CanAccept(e.Data, e.AllowedEffects));
+            if (!accepted && !Gestures.IsDragging)
+            {
+                retryWithoutShift = here && (e.KeyStates & DragDropKeyStates.ShiftKey) != 0;
+                RejectedDrag = here;
+                ArmFileDrop(false);
+                SetClickThrough(true);
+            }
+            dropBand.Visibility = accepted ? Visibility.Visible : Visibility.Collapsed;
+            e.Effects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         }
 
@@ -72,8 +133,8 @@ namespace CordShelf
         {
             if (Gestures.IsDragging || Gestures.MenuOpen) return;
             Gestures.NotifyInteracting();
-            var menu = new ContextMenu { PlacementTarget = tools,
-                Placement = System.Windows.Controls.Primitives.PlacementMode.Left };
+            var menu = new ContextMenu { PlacementTarget = knot,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             Action<string, Action> add = (title, action) =>
             {
                 var entry = new MenuItem { Header = title };
@@ -83,10 +144,8 @@ namespace CordShelf
             add(FilesTitle, () => PickFiles(false));
             add(FolderTitle, () => PickFiles(true));
             add(PasteTitle, PasteFiles);
-            menu.Closed += delegate { Gestures.MenuOpen = false; };
-            Gestures.MenuOpen = true;
-            Native.SetForegroundWindow(Handle);
-            menu.IsOpen = true;
+            add(EditTitle, BeginZoneEdit);
+            Gestures.OpenMenu(menu,knot,Handle);
         }
 
         sealed class DialogParent : Forms.IWin32Window
@@ -97,7 +156,7 @@ namespace CordShelf
 
         internal void PickFiles(bool folder)
         {
-            if (Gestures.IsDragging) return;
+            if (Gestures.IsDragging || Gestures.MenuOpen) return;
             Gestures.NotifyInteracting();
             Gestures.MenuOpen = true;
             var parent = new DialogParent(Handle);

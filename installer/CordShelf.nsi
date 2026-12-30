@@ -18,7 +18,9 @@ ShowUninstDetails nevershow
 !include "WordFunc.nsh"
 
 !define NAME "CordShelf"
-!define VERSION "1.0.1"
+!ifndef VERSION
+!error "Pass /DVERSION from build-installer.ps1"
+!endif
 !define EXE "CordShelf.exe"
 !define UNEXE "Uninstall.exe"
 !define BIN "..\build"
@@ -30,6 +32,14 @@ ShowUninstDetails nevershow
 ; The test build redirects every write (including links / registry) and
 ; never uses the live application's mutex. Never ship the test binary.
 !ifdef QA_DIR
+  !define APPROVED "Software\CordShelf-SetupTests\${QA_ID}\Approved"
+  !define OLD_ZH_DESK "${QA_DIR}\ClipCord 图绳 Desktop.lnk"
+  !define OLD_ZH_MENU "${QA_DIR}\ClipCord 图绳 Menu.lnk"
+  !define OLD "${QA_DIR}\ClipCord App"
+  !define OLD_MENU "${QA_DIR}\ClipCord Menu.lnk"
+  !define OLD_DESK "${QA_DIR}\ClipCord Desktop.lnk"
+  !define OLD_KEY "Software\CordShelf-SetupTests\${QA_ID}\Legacy"
+  !define OLD_LOCK "Local\ClipCord.QA.${QA_ID}"
   !define BASE "${QA_DIR}\CordShelf App"
   !define MENU "${QA_DIR}\Start Menu.lnk"
   !define DESK "${QA_DIR}\Desktop.lnk"
@@ -38,6 +48,14 @@ ShowUninstDetails nevershow
   !define LOCK "Local\CordShelf.QA.${QA_ID}"
   OutFile "..\build\CordShelf-Setup-QA.exe"
 !else
+  !define APPROVED "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+  !define OLD_ZH_DESK "$DESKTOP\ClipCord 图绳.lnk"
+  !define OLD_ZH_MENU "$SMPROGRAMS\ClipCord 图绳.lnk"
+  !define OLD "$LOCALAPPDATA\Programs\ClipCord"
+  !define OLD_MENU "$SMPROGRAMS\ClipCord.lnk"
+  !define OLD_DESK "$DESKTOP\ClipCord.lnk"
+  !define OLD_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ClipCord"
+  !define OLD_LOCK "Local\ClipCord.SingleInstance"
   !define BASE "$LOCALAPPDATA\Programs\CordShelf"
   !define MENU "$SMPROGRAMS\${NAME}.lnk"
   !define DESK "$DESKTOP\${NAME}.lnk"
@@ -59,6 +77,19 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "v${VERSION}"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "CordShelf · MIT · See LICENSE"
 
 Var AppMutex
+Var OldMutex
+Var Staged
+Var RestoreFailed
+Var StartupDisabled
+Var LegacyStartup
+Var Upgrade
+Var RemoveOld
+Var RemoveBox
+Var OldLogin
+Var Early
+Var Retire
+Var Switched
+!define OLD_APP "${OLD}\ClipCord.exe"
 Var DesktopState
 Var LoginState
 Var LoginBefore
@@ -111,9 +142,27 @@ LangString STR_UNINSTALL_CONFIRM ${LANG_ENGLISH} "This removes the installed app
 LangString STR_UNINSTALL_CONFIRM ${LANG_SPANISH} "Se quitará la aplicación instalada, sus accesos directos y su entrada de inicio. Tus capturas, notas, ajustes y cualquier copia portátil se conservan."
 LangString STR_UNINSTALL_CONFIRM ${LANG_SIMPCHINESE} "将移除安装版、对应的快捷方式和开机启动项。你的截图、便签、设置和其他位置的便携版都会保留。"
 
-LangString STR_LOCK_RUNNING ${LANG_ENGLISH} "CordShelf is running.$\r$\nSave any annotations, right-click the CordShelf tray icon, choose 'Quit CordShelf', and click Retry."
-LangString STR_LOCK_RUNNING ${LANG_SPANISH} "CordShelf está en ejecución.$\r$\nGuarda tus anotaciones, haz clic derecho en el icono de CordShelf en la bandeja, elige 'Salir de CordShelf' y pulsa Reintentar."
-LangString STR_LOCK_RUNNING ${LANG_SIMPCHINESE} "图绳正在运行。$\r$\n请先保存标注，右键托盘里的图绳图标，选择「退出 CordShelf」，然后点「重试」。"
+LangString STR_LOCK_RUNNING ${LANG_ENGLISH} "Save your work and quit CordShelf or ClipCord from the tray, then click Retry."
+LangString STR_LOCK_RUNNING ${LANG_SPANISH} "Guarda tu trabajo, sal de CordShelf o ClipCord desde la bandeja y pulsa Reintentar."
+LangString STR_LOCK_RUNNING ${LANG_SIMPCHINESE} "请保存标注，从托盘退出 CordShelf 或旧版 ClipCord，然后点「重试」。"
+LangString STR_OPEN_OLD ${LANG_ENGLISH} "Open ClipCord folder"
+LangString STR_OPEN_OLD ${LANG_SPANISH} "Abrir carpeta de ClipCord"
+LangString STR_OPEN_OLD ${LANG_SIMPCHINESE} "打开旧版文件夹"
+LangString STR_UPGRADE ${LANG_ENGLISH} "Uninstall ClipCord after installation (keep personal data)"
+LangString STR_UPGRADE ${LANG_SPANISH} "Desinstalar ClipCord después de instalar (conservar datos)"
+LangString STR_UPGRADE ${LANG_SIMPCHINESE} "安装成功后卸载旧版 ClipCord（保留个人数据）"
+LangString STR_BOTH ${LANG_ENGLISH} "Only one version can run at a time. ClipCord starts at sign-in. Turn off CordShelf startup and continue?"
+LangString STR_BOTH ${LANG_SPANISH} "Solo puede ejecutarse una versión a la vez. ClipCord se inicia al entrar. ¿Desactivar el inicio de CordShelf y continuar?"
+LangString STR_BOTH ${LANG_SIMPCHINESE} "两个版本不能同时运行。旧版已设置开机启动。是否取消新版开机启动并继续安装？"
+LangString STR_PARTIAL ${LANG_ENGLISH} "CordShelf was installed but ClipCord cleanup is incomplete. Check startup and shortcuts, then retry setup."
+LangString STR_PARTIAL ${LANG_SPANISH} "CordShelf se instaló pero quedan elementos de ClipCord. Revisa el inicio y los accesos y repite la instalación."
+LangString STR_PARTIAL ${LANG_SIMPCHINESE} "CordShelf 已安装，旧版未完全清理。请检查自启项和快捷方式后重新运行安装包。"
+LangString STR_LOGIN_RECOVERY ${LANG_ENGLISH} "Setup could not restore the previous startup settings. Check the CordShelf and ClipCord startup entries before retrying."
+LangString STR_LOGIN_RECOVERY ${LANG_SPANISH} "No se pudo restaurar la configuración de inicio anterior. Revisa las entradas de inicio de CordShelf y ClipCord antes de volver a intentarlo."
+LangString STR_LOGIN_RECOVERY ${LANG_SIMPCHINESE} "安装程序未能恢复原有的开机启动设置。请检查 CordShelf 和 ClipCord 的自启动项后重试。"
+LangString STR_RECOVERY ${LANG_ENGLISH} "ClipCord could not be fully restored. Check the startup entries and keep the recovery folder until your files are verified.$\r$\n$Staged"
+LangString STR_RECOVERY ${LANG_SPANISH} "No se pudo restaurar ClipCord por completo. Revisa el inicio y conserva la carpeta de recuperación hasta verificar los archivos.$\r$\n$Staged"
+LangString STR_RECOVERY ${LANG_SIMPCHINESE} "旧版未完全恢复，请检查自启动项。核对原文件前请保留下列恢复目录。$\r$\n$Staged"
 
 LangString STR_REQ_WIN ${LANG_ENGLISH} "CordShelf requires Windows 10 or later and .NET Framework 4.8. Please update your system and try again."
 LangString STR_REQ_WIN ${LANG_SPANISH} "CordShelf requiere Windows 10 o posterior y .NET Framework 4.8. Actualiza tu sistema e inténtalo de nuevo."
@@ -192,12 +241,7 @@ LangString STR_UNINSTALL_INUSE ${LANG_SIMPCHINESE} "图绳文件仍被占用。�
 Function ${PREFIX}SelectLanguage
   System::Call 'kernel32::GetUserDefaultUILanguage() i.r0'
   IntOp $1 $0 & 0x3FF
-  IntOp $2 $0 >> 10
   ${If} $1 = 4
-  ${AndIf} $2 = 2
-    StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
-  ${ElseIf} $1 = 4
-  ${AndIf} $2 = 4
     StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
   ${ElseIf} $1 = 10
     StrCpy $LANGUAGE ${LANG_SPANISH}
@@ -238,21 +282,49 @@ FunctionEnd
 
 ; Acquire the exact mutex used by the app only while changing its files.
 ; Retry is explicit. No process termination, auto reboot or forced shutdown.
-!macro LockApp
-  retryLock:
-  System::Call 'kernel32::CreateMutexW(p 0,i 0,w "${LOCK}") p.r0 ?e'
+!macro LockApp LOCKNAME HANDLE
+  retry${HANDLE}:
+  System::Call 'kernel32::CreateMutexW(p 0,i 0,w "${LOCKNAME}") p.r0 ?e'
   Pop $1
   ${If} $0 P= 0
   ${OrIf} $1 = 183
     ${If} $0 P<> 0
       System::Call 'kernel32::CloseHandle(p r0)'
     ${EndIf}
-    MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "$(STR_LOCK_RUNNING)" /SD IDCANCEL IDRETRY retryLock
+    MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "$(STR_LOCK_RUNNING)" /SD IDCANCEL IDRETRY retry${HANDLE}
     SetErrorLevel 32
     Quit
   ${EndIf}
-  StrCpy $AppMutex $0
+  StrCpy $${HANDLE} $0
 !macroend
+
+LangString STR_DISABLED ${LANG_ENGLISH} "Startup is disabled in Task Manager. Keep that setting."
+LangString STR_DISABLED ${LANG_SPANISH} "Inicio deshabilitado en el Administrador de tareas. Se conserva el ajuste."
+LangString STR_DISABLED ${LANG_SIMPCHINESE} "任务管理器已禁用开机启动，保留此设置"
+LangString STR_LEGACY_START ${LANG_ENGLISH} "ClipCord runs at sign-in. Only one version can start automatically."
+LangString STR_LEGACY_START ${LANG_SPANISH} "ClipCord ya se inicia al entrar. Solo una versión puede iniciarse."
+LangString STR_LEGACY_START ${LANG_SIMPCHINESE} "ClipCord 已设置开机启动，保留现有选择"
+
+Function DetectLegacy
+  StrCpy $Upgrade 0
+  ReadRegStr $0 HKCU "${OLD_KEY}" "InstallLocation"
+  ReadRegStr $1 HKCU "${OLD_KEY}" "UninstallString"
+  ReadRegStr $2 HKCU "${OLD_KEY}" "DisplayName"
+  StrCpy $Early 0
+  ${If} $2 == "ClipCord 图绳"
+    StrCpy $Early 1
+    StrCpy $2 "ClipCord"
+  ${EndIf}
+  ${If} $0 == "${OLD}"
+  ${AndIf} $1 == '"${OLD}\Uninstall.exe"'
+  ${AndIf} $2 == "ClipCord"
+    System::Call 'kernel32::GetFileAttributesW(w "${OLD}") i.r0'
+    IntOp $0 $0 & 0x410
+    ${If} $0 = 0x10
+      StrCpy $Upgrade 1
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
 
 Function .onInit
   Call SelectLanguage
@@ -280,7 +352,26 @@ Function .onInit
   ${If} $LinkTarget == "$INSTDIR\${EXE}"
     StrCpy $DesktopState ${BST_CHECKED}
   ${EndIf}
+  StrCpy $RemoveOld ${BST_CHECKED}
+  StrCpy $StartupDisabled 0
+  StrCpy $LegacyStartup 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} "$0" "/KEEPCLIPCORD" $1
+  ${IfNot} ${Errors}
+    StrCpy $RemoveOld ${BST_UNCHECKED}
+  ${EndIf}
+  ClearErrors
+  Call DetectLegacy
+  ${If} $Upgrade = 0
+    StrCpy $RemoveOld ${BST_UNCHECKED}
+  ${EndIf}
+  ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
   StrCpy $LoginState ${BST_UNCHECKED}
+  ${If} $0 == ""
+  ${AndIf} $Upgrade = 0
+    StrCpy $LoginState ${BST_CHECKED}
+  ${EndIf}
   StrCpy $LoginKnown 1
   ReadRegStr $LoginBefore HKCU "${LOGIN}" "CordShelf"
   ${If} $LoginBefore != ""
@@ -296,7 +387,78 @@ Function .onInit
       StrCpy $LoginState ${BST_CHECKED}
     ${Else}
       StrCpy $LoginKnown 0
+      StrCpy $LoginState ${BST_UNCHECKED}
     ${EndIf}
+  ${EndIf}
+  ${If} $Upgrade = 1
+    StrCpy $LinkPath "${OLD_DESK}"
+    Call ReadLink
+    ${If} $LinkTarget == "${OLD_APP}"
+      StrCpy $DesktopState ${BST_CHECKED}
+    ${EndIf}
+    StrCpy $LinkPath "${OLD_ZH_DESK}"
+    Call ReadLink
+    ${If} $LinkTarget == "${OLD_APP}"
+      StrCpy $DesktopState ${BST_CHECKED}
+    ${EndIf}
+  ${EndIf}
+  ReadRegStr $OldLogin HKCU "${LOGIN}" "ClipCord"
+  ${If} $OldLogin == '"${OLD_APP}"'
+  ${OrIf} $OldLogin == "${OLD_APP}"
+    ${If} ${FileExists} "${OLD_APP}"
+      ; Respect Task Manager's disabled state. Never edit StartupApproved.
+      System::Alloc 64
+      Pop $3
+      StrCpy $4 64
+      System::Call 'advapi32::RegGetValueW(p 0x80000001, w "${APPROVED}", w "ClipCord", i 8, p 0, p r3, *i r4r4) i.r5'
+      ${If} $5 = 2
+        StrCpy $LegacyStartup 1
+      ${ElseIf} $5 = 0
+      ${AndIf} $4 > 0
+      ${AndIf} $3 P<> 0
+        System::Call '*$3(&i1 .r6)'
+        ${If} $6 = 2
+        ${OrIf} $6 = 6
+          StrCpy $LegacyStartup 1
+        ${EndIf}
+      ${EndIf}
+      System::Free $3
+    ${EndIf}
+  ${EndIf}
+  ${If} $Upgrade = 1
+    ${If} $LegacyStartup = 1
+      StrCpy $LoginState ${BST_CHECKED}
+    ${EndIf}
+  ${ElseIf} $LegacyStartup = 1
+    ${If} $LoginBefore == ""
+      StrCpy $LoginState ${BST_UNCHECKED}
+    ${Else}
+      StrCpy $LoginKnown 0
+    ${EndIf}
+  ${EndIf}
+  ; Query only. Do not edit Explorer's StartupApproved binary value.
+  System::Alloc 64
+  Pop $3
+  StrCpy $4 64
+  System::Call 'advapi32::RegGetValueW(p 0x80000001, w "${APPROVED}", w "CordShelf", i 8, p 0, p r3, *i r4r4) i.r5'
+  ${If} $5 = 0
+  ${AndIf} $4 > 0
+  ${AndIf} $3 P<> 0
+    System::Call '*$3(&i1 .r6)'
+    ${If} $6 != 2
+    ${AndIf} $6 != 6
+      StrCpy $StartupDisabled 1
+      StrCpy $LoginState ${BST_UNCHECKED}
+    ${EndIf}
+  ${EndIf}
+  System::Free $3
+FunctionEnd
+
+Function OpenLegacyFolder
+  Pop $0
+  Call DetectLegacy
+  ${If} $Upgrade = 1
+    ExecShell "open" "${OLD}"
   ${EndIf}
 FunctionEnd
 
@@ -328,9 +490,25 @@ Function Options
   ${If} $LoginKnown = 0
     EnableWindow $LoginBox 0
     ${NSD_SetText} $LoginBox "$(STR_OPT_LOGIN_KEPT)"
+  ${ElseIf} $StartupDisabled = 1
+    EnableWindow $LoginBox 0
+    ${NSD_SetText} $LoginBox "$(STR_DISABLED)"
+  ${ElseIf} $LegacyStartup = 1
+  ${AndIf} $Upgrade = 0
+    EnableWindow $LoginBox 0
+    ${NSD_SetText} $LoginBox "$(STR_LEGACY_START)"
   ${EndIf}
-  ${NSD_CreateLabel} 0 116u 100% 22u "$(STR_OPT_NOTE)"
-  Pop $0
+  ${If} $Upgrade = 1
+    ${NSD_CreateCheckbox} 0 111u 100% 18u "$(STR_UPGRADE)"
+    Pop $RemoveBox
+    ${NSD_SetState} $RemoveBox $RemoveOld
+    ${NSD_CreateButton} 0 133u 125u 15u "$(STR_OPEN_OLD)"
+    Pop $0
+    ${NSD_OnClick} $0 OpenLegacyFolder
+  ${Else}
+    ${NSD_CreateLabel} 0 116u 100% 22u "$(STR_OPT_NOTE)"
+    Pop $0
+  ${EndIf}
   nsDialogs::Show
   ${NSD_FreeIcon} $IconHandle
 FunctionEnd
@@ -338,6 +516,9 @@ FunctionEnd
 Function OptionsLeave
   ${NSD_GetState} $DesktopBox $DesktopState
   ${NSD_GetState} $LoginBox $LoginState
+  ${If} $Upgrade = 1
+    ${NSD_GetState} $RemoveBox $RemoveOld
+  ${EndIf}
 FunctionEnd
 
 !macro DeleteOwnLink PREFIX DEST
@@ -364,10 +545,188 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+!macro StageLegacy NAMEPART
+  ${If} ${FileExists} "${OLD}\${NAMEPART}"
+    System::Call 'kernel32::GetFileAttributesW(w "${OLD}\${NAMEPART}") i.r0'
+    IntOp $0 $0 & 0x411
+    ${If} $0 != 0
+      Goto restoreLegacy
+    ${EndIf}
+    System::Call 'kernel32::CreateFileW(w "${OLD}\${NAMEPART}", i 0x10000, i 7, p 0, i 3, i 0, p 0) p.r0'
+    ${If} $0 P= -1
+      Goto restoreLegacy
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r0)'
+    ClearErrors
+    Rename "${OLD}\${NAMEPART}" "$Staged\${NAMEPART}"
+    IfErrors restoreLegacy
+    ; Preserve a rollback copy until all deletes and registry changes succeed.
+    System::Call 'kernel32::CopyFileW(w "$Staged\${NAMEPART}", w "$Staged\legacy-${NAMEPART}", i 1) i.r0'
+    StrCmp $0 0 restoreLegacy
+  ${EndIf}
+!macroend
+
+!macro RestoreLegacy NAMEPART
+  ${If} ${FileExists} "$Staged\${NAMEPART}"
+    System::Call 'kernel32::MoveFileW(w "$Staged\${NAMEPART}", w "${OLD}\${NAMEPART}") i.r0'
+    ${If} $0 = 0
+      StrCpy $RestoreFailed 1
+    ${EndIf}
+  ${ElseIf} ${FileExists} "$Staged\legacy-${NAMEPART}"
+    System::Call 'kernel32::CopyFileW(w "$Staged\legacy-${NAMEPART}", w "${OLD}\${NAMEPART}", i 1) i.r0'
+    ${If} $0 = 0
+      StrCpy $RestoreFailed 1
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro CheckLegacyLink DEST
+  StrCpy $LinkPath "${DEST}"
+  Call ReadLink
+  ${If} $LinkTarget == "${OLD_APP}"
+    System::Call 'kernel32::GetFileAttributesW(w "$LinkPath") i.r0'
+    IntOp $0 $0 & 0x411
+    StrCmp $0 0 +2
+      Goto incomplete
+    System::Call 'kernel32::CreateFileW(w "$LinkPath", i 0x10000, i 7, p 0, i 3, i 0, p 0) p.r0'
+    ${If} $0 P= -1
+      Goto incomplete
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r0)'
+  ${EndIf}
+!macroend
+
+!macro RemoveLegacyLink DEST ID
+  StrCpy $LinkPath "${DEST}"
+  Call ReadLink
+  ${If} $LinkTarget == "${OLD_APP}"
+    System::Call 'kernel32::CopyFileW(w "$LinkPath", w "$Staged\link-${ID}.lnk", i 1) i.r0'
+    StrCmp $0 0 restoreLegacy
+    ClearErrors
+    !ifdef QA_DIR
+      ${If} ${FileExists} "${QA_DIR}\simulate-link-delete-failure"
+        Goto restoreLegacy
+      ${EndIf}
+    !endif
+    Delete "$LinkPath"
+    IfErrors restoreLegacy
+  ${EndIf}
+!macroend
+
+; A backup can exist even if Delete failed. Only treat an existing
+; destination as restored when it is byte-for-byte the original link.
+; Inaccessible files and replacement links must keep the recovery copy.
+Function CompareLegacyLink
+  StrCpy $0 0
+  System::Call 'kernel32::GetFileAttributesW(w "$LinkPath") i.r1'
+  IntOp $1 $1 & 0x410
+  StrCmp $1 0 +2
+  Return
+  ClearErrors
+  FileOpen $1 "$LinkPath" r
+  IfErrors linkDone
+  FileOpen $2 "$3" r
+  IfErrors closeFirst
+  FileSeek $1 0 END $4
+  FileSeek $2 0 END $5
+  IfErrors closeBoth
+  StrCmp $4 $5 0 closeBoth
+  IntCmp $4 0 closeBoth closeBoth
+  IntCmp $4 1048576 0 0 closeBoth
+  FileSeek $1 0 SET
+  FileSeek $2 0 SET
+  IfErrors closeBoth
+  compareByte:
+    FileReadByte $1 $5
+    FileReadByte $2 $6
+    IfErrors closeBoth
+    StrCmp $5 $6 0 closeBoth
+    IntOp $4 $4 - 1
+    IntCmp $4 0 0 closeBoth compareByte
+    StrCpy $0 1
+  closeBoth:
+    FileClose $2
+  closeFirst:
+    FileClose $1
+  linkDone:
+FunctionEnd
+
+!macro RestoreLegacyLink DEST ID
+  ${If} ${FileExists} "$Staged\link-${ID}.lnk"
+    System::Call 'kernel32::CopyFileW(w "$Staged\link-${ID}.lnk", w "${DEST}", i 1) i.r0'
+    ${If} $0 = 0
+      StrCpy $LinkPath "${DEST}"
+      StrCpy $3 "$Staged\link-${ID}.lnk"
+      Call CompareLegacyLink
+      ${If} $0 = 0
+        StrCpy $RestoreFailed 1
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Keep rollback copies on the original disk. Never rely on the NSIS
+; plugin temp directory, which is removed even when restoration fails.
+Function ClearRollbackCopies
+  Delete "$Staged\legacy-ClipCord.exe"
+  Delete "$Staged\legacy-LICENSE"
+  Delete "$Staged\legacy-USAGE.txt"
+  Delete "$Staged\legacy-USAGE.zh-CN.txt"
+  Delete "$Staged\legacy-drag-and-drop-test-拖放自测.html"
+  Delete "$Staged\legacy-使用说明.txt"
+  Delete "$Staged\legacy-拖放自测.html"
+  Delete "$Staged\legacy-Uninstall.exe"
+  Delete "$Staged\link-menu.lnk"
+  Delete "$Staged\link-desktop.lnk"
+  Delete "$Staged\link-zhmenu.lnk"
+  Delete "$Staged\link-zhdesktop.lnk"
+  ClearErrors
+  RMDir "$Staged"
+FunctionEnd
+
 Section "CordShelf"
-  !insertmacro LockApp
+  !insertmacro LockApp "${LOCK}" AppMutex
+  ${If} $Upgrade = 1
+  ${AndIf} $RemoveOld = ${BST_CHECKED}
+    !insertmacro LockApp "${OLD_LOCK}" OldMutex
+  ${ElseIf} $Upgrade = 1
+    ; Keep the old Run value intact. Never enable two competing startup entries.
+    ReadRegStr $0 HKCU "${LOGIN}" "ClipCord"
+    ; A portable or unrelated Run command is not ours to disable.
+    ${If} $LoginBefore != ""
+    ${AndIf} $LoginBefore != '"$INSTDIR\${EXE}"'
+    ${AndIf} $LoginBefore != "$INSTDIR\${EXE}"
+      StrCpy $LoginKnown 0
+    ${EndIf}
+    ${If} $LegacyStartup = 1
+    ${AndIf} $0 == $OldLogin
+    ${AndIf} $LoginState = ${BST_CHECKED}
+    ${AndIf} $LoginKnown = 1
+      MessageBox MB_OKCANCEL|MB_ICONINFORMATION "$(STR_BOTH)" /SD IDOK IDOK keepOldLogin
+      SetErrorLevel 2
+      Quit
+      keepOldLogin:
+      StrCpy $LoginState ${BST_UNCHECKED}
+    ${EndIf}
+  ${EndIf}
   ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
+  StrCpy $1 $0 1 -1
+  ${If} $1 == "\"
+    StrCpy $0 $0 -1
+  ${EndIf}
   ${If} $0 != "$INSTDIR"
+    ; A missing previous directory is stale metadata. Preserve real alternate installs.
+    ${If} $0 != ""
+      System::Call 'kernel32::GetFileAttributesW(w r0) i.r1 ?e'
+      Pop $2
+      ${If} $1 = -1
+      ${AndIf} $2 = 3
+        StrCpy $0 ""
+      ${ElseIf} $1 = -1
+      ${AndIf} $2 = 2
+        StrCpy $0 ""
+      ${EndIf}
+    ${EndIf}
     ${If} $0 != ""
     ${OrIf} ${FileExists} "$INSTDIR\${EXE}"
     ${OrIf} ${FileExists} "$INSTDIR\${UNEXE}"
@@ -409,17 +768,182 @@ Section "CordShelf"
   ${Else}
     !insertmacro DeleteOwnLink "" "${DESK}"
   ${EndIf}
+  StrCpy $Retire 0
+  StrCpy $Switched 0
+  ${If} $Upgrade = 1
+  ${AndIf} $RemoveOld = ${BST_CHECKED}
+    Call DetectLegacy
+    StrCmp $Upgrade 1 0 incomplete
+    StrCpy $LinkPath "${MENU}"
+    Call ReadLink
+    StrCmp $LinkTarget "$INSTDIR\${EXE}" 0 incomplete
+    ${If} $DesktopState = ${BST_CHECKED}
+      StrCpy $LinkPath "${DESK}"
+      Call ReadLink
+      StrCmp $LinkTarget "$INSTDIR\${EXE}" 0 incomplete
+    ${EndIf}
+    ; Preflight before switching login or retiring any legacy entry.
+    ReadRegStr $0 HKCU "${LOGIN}" "ClipCord"
+    StrCmp $0 $OldLogin 0 incomplete
+    ${If} $OldLogin != ""
+    ${AndIf} $OldLogin != '"${OLD_APP}"'
+    ${AndIf} $OldLogin != "${OLD_APP}"
+      Goto incomplete
+    ${EndIf}
+    !insertmacro CheckLegacyLink "${OLD_MENU}"
+    !insertmacro CheckLegacyLink "${OLD_DESK}"
+    !insertmacro CheckLegacyLink "${OLD_ZH_MENU}"
+    !insertmacro CheckLegacyLink "${OLD_ZH_DESK}"
+    StrCpy $Retire 1
+  ${EndIf}
+
+  StrCpy $RestoreFailed 0
   ReadRegStr $0 HKCU "${LOGIN}" "CordShelf"
+  StrCmp $0 $LoginBefore 0 incomplete
   ${If} $LoginKnown = 1
-  ${AndIf} $0 == $LoginBefore
-    ${If} $LoginState = ${BST_CHECKED}
+    ${If} $Retire = 1
+    ${AndIf} $OldLogin != ""
+      ClearErrors
+      DeleteRegValue HKCU "${LOGIN}" "ClipCord"
+      IfErrors incomplete
+      StrCpy $Switched 1
+    ${EndIf}
+    ClearErrors
+    ${If} $StartupDisabled = 1
+      ; Preserve Run and the disabled flag on a same-name reinstall.
+      ClearErrors
+    ${ElseIf} $LoginState = ${BST_CHECKED}
       WriteRegStr HKCU "${LOGIN}" "CordShelf" '"$INSTDIR\${EXE}"'
+      IfErrors undoLogin
+      ReadRegStr $0 HKCU "${LOGIN}" "CordShelf"
+      StrCmp $0 '"$INSTDIR\${EXE}"' 0 undoLogin
     ${ElseIf} $LoginBefore != ""
       DeleteRegValue HKCU "${LOGIN}" "CordShelf"
+      IfErrors undoLogin
     ${EndIf}
+  ${ElseIf} $Retire = 1
+  ${AndIf} $OldLogin != ""
+    Goto incomplete
+  ${EndIf}
+  ${If} $Retire = 1
+    ; Stage each owned file on the same volume. No deletes before all renames succeed.
+    !ifdef QA_DIR
+      IfFileExists "${QA_DIR}\simulate-login-restore-failure" undoLogin
+    !endif
+    ClearErrors
+    GetTempFileName $Staged "${OLD}"
+    IfErrors undoLogin
+    Delete "$Staged"
+    IfErrors undoLogin
+    System::Call 'kernel32::CreateDirectoryW(w "$Staged", p 0) i.r0'
+    StrCmp $0 0 undoLogin
+    !insertmacro StageLegacy "ClipCord.exe"
+    !insertmacro StageLegacy "LICENSE"
+    ${If} $Early = 1
+      !insertmacro StageLegacy "使用说明.txt"
+      !insertmacro StageLegacy "拖放自测.html"
+    ${Else}
+      !insertmacro StageLegacy "USAGE.txt"
+      !insertmacro StageLegacy "USAGE.zh-CN.txt"
+      !insertmacro StageLegacy "drag-and-drop-test-拖放自测.html"
+    ${EndIf}
+    !insertmacro StageLegacy "Uninstall.exe"
+    ClearErrors
+    Delete "$Staged\ClipCord.exe"
+    !ifdef QA_DIR
+      ${If} ${FileExists} "${QA_DIR}\simulate-late-failure"
+        Goto restoreLegacy
+      ${EndIf}
+    !endif
+    Delete "$Staged\LICENSE"
+    Delete "$Staged\USAGE.txt"
+    Delete "$Staged\USAGE.zh-CN.txt"
+    Delete "$Staged\drag-and-drop-test-拖放自测.html"
+    Delete "$Staged\使用说明.txt"
+    Delete "$Staged\拖放自测.html"
+    Delete "$Staged\Uninstall.exe"
+    IfErrors restoreLegacy
+    !insertmacro RemoveLegacyLink "${OLD_MENU}" menu
+    !insertmacro RemoveLegacyLink "${OLD_DESK}" desktop
+    !insertmacro RemoveLegacyLink "${OLD_ZH_MENU}" zhmenu
+    !insertmacro RemoveLegacyLink "${OLD_ZH_DESK}" zhdesktop
+    !ifdef QA_DIR
+      ${If} ${FileExists} "${QA_DIR}\simulate-restore-conflict"
+        ; A new file occupies the old path before rollback. Do not replace it.
+        System::Call 'kernel32::CopyFileW(w "${QA_DIR}\simulate-restore-conflict", w "${OLD_APP}", i 1) i.r0'
+        Goto restoreLegacy
+      ${EndIf}
+    !endif
+    ClearErrors
+    DeleteRegKey HKCU "${OLD_KEY}"
+    IfErrors restoreLegacy
+    Call ClearRollbackCopies
+    IfErrors incomplete
+    RMDir "${OLD}"
+  ${EndIf}
+  Goto releaseLocks
+  restoreLegacy:
+    !insertmacro RestoreLegacyLink "${OLD_MENU}" menu
+    !insertmacro RestoreLegacyLink "${OLD_DESK}" desktop
+    !insertmacro RestoreLegacyLink "${OLD_ZH_MENU}" zhmenu
+    !insertmacro RestoreLegacyLink "${OLD_ZH_DESK}" zhdesktop
+    !insertmacro RestoreLegacy "ClipCord.exe"
+    !insertmacro RestoreLegacy "LICENSE"
+    !insertmacro RestoreLegacy "USAGE.txt"
+    !insertmacro RestoreLegacy "USAGE.zh-CN.txt"
+    !insertmacro RestoreLegacy "drag-and-drop-test-拖放自测.html"
+    !insertmacro RestoreLegacy "使用说明.txt"
+    !insertmacro RestoreLegacy "拖放自测.html"
+    !insertmacro RestoreLegacy "Uninstall.exe"
+    Goto restoreLogin
+  undoLogin:
+    ; No stage directory was created in this branch.
+    StrCpy $Staged ""
+  restoreLogin:
+    ${If} $LoginBefore == ""
+      DeleteRegValue HKCU "${LOGIN}" "CordShelf"
+    ${Else}
+      WriteRegStr HKCU "${LOGIN}" "CordShelf" "$LoginBefore"
+    ${EndIf}
+    ${If} $Switched = 1
+      WriteRegStr HKCU "${LOGIN}" "ClipCord" "$OldLogin"
+      ReadRegStr $0 HKCU "${LOGIN}" "ClipCord"
+      ${If} $0 != $OldLogin
+        StrCpy $RestoreFailed 1
+      ${EndIf}
+    ${EndIf}
+    !ifdef QA_DIR
+      ${If} ${FileExists} "${QA_DIR}\simulate-login-restore-failure"
+        WriteRegStr HKCU "${LOGIN}" "CordShelf" "QA mismatch"
+      ${EndIf}
+    !endif
+    ReadRegStr $0 HKCU "${LOGIN}" "CordShelf"
+    ${If} $0 != $LoginBefore
+      StrCpy $RestoreFailed 1
+    ${EndIf}
+    ${If} $RestoreFailed = 1
+      ${If} $Staged == ""
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$(STR_LOGIN_RECOVERY)" /SD IDOK
+      ${Else}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$(STR_RECOVERY)" /SD IDOK
+      ${EndIf}
+      SetErrorLevel 8
+      Quit
+    ${EndIf}
+    ${If} $Staged != ""
+      Call ClearRollbackCopies
+    ${EndIf}
+    Goto incomplete
+  releaseLocks:
+  ${If} $OldMutex != ""
+    System::Call 'kernel32::CloseHandle(p $OldMutex)'
   ${EndIf}
   System::Call 'kernel32::CloseHandle(p $AppMutex)'
   Goto success
+  incomplete:
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(STR_PARTIAL)" /SD IDOK
+    SetErrorLevel 7
+    Quit
   failed:
     MessageBox MB_OK|MB_ICONSTOP "$(STR_INSTALL_FAIL)" /SD IDOK
     SetErrorLevel 6
@@ -440,7 +964,7 @@ Function un.onInit
 FunctionEnd
 
 Section "Uninstall"
-  !insertmacro LockApp
+  !insertmacro LockApp "${LOCK}" AppMutex
   ClearErrors
   Delete "$INSTDIR\${EXE}"
   IfFileExists "$INSTDIR\${EXE}" failed

@@ -67,9 +67,12 @@ namespace CordShelf
                 photo.Source = null;
                 this.source = null;
             };
+            drawing.Cursor = Cursors.Cross;
             drawing.MouseLeftButtonDown += Down;
             drawing.MouseMove += Move;
             drawing.MouseLeftButtonUp += Up;
+            drawing.LostMouseCapture += delegate { if (drawingNow && !drawing.IsMouseCaptured) CancelDrawing(); };
+            Deactivated += delegate { if (drawingNow) CancelDrawing(); };
             PreviewKeyDown += Keys;
 
             var view = new Viewbox { Stretch = Stretch.Uniform, Margin = new Thickness(16), Child = drawing };
@@ -94,10 +97,12 @@ namespace CordShelf
             AddDivider(controls);
             undoButton = Button(Loc.L("Undo", "Deshacer", "撤销"));
             undoButton.ToolTip = Loc.L("Undo (Ctrl+Z)", "Deshacer (Ctrl+Z)", "撤销 (Ctrl+Z)");
+            undoButton.Focusable = false; // Keep the draft alive until Undo handles it.
             undoButton.Click += delegate { Undo(); };
             controls.Children.Add(undoButton);
             redoButton = Button(Loc.L("Redo", "Rehacer", "重做"));
             redoButton.ToolTip = Loc.L("Redo (Ctrl+Y)", "Rehacer (Ctrl+Y)", "重做 (Ctrl+Y)");
+            redoButton.Focusable = false;
             redoButton.Click += delegate { Redo(); };
             controls.Children.Add(redoButton);
 
@@ -137,6 +142,7 @@ namespace CordShelf
         void AddToolButton(Panel bar, string label, Tool selected, string tip)
         {
             var button = Button(label);
+            button.Focusable = false;
             button.ToolTip = tip;
             button.FontSize = selected == Tool.Text ? 16 : 18;
             button.Click += delegate { tool = selected; drawing.Cursor = selected == Tool.Text ? Cursors.IBeam : Cursors.Cross; UpdateToolbarState(); };
@@ -148,7 +154,12 @@ namespace CordShelf
         {
             var button = new Button { Style = ToolbarButtonStyle(), Margin = new Thickness(3), Width = 28, Height = 28, Background = new SolidColorBrush(value), BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1) };
             button.ToolTip = value.ToString();
-            button.Click += delegate { color = value; UpdateToolbarState(); };
+            button.Focusable = false;
+            button.Click += delegate {
+                color = value;
+                foreach (var box in textEditors) box.Foreground = box.BorderBrush = new SolidColorBrush(value);
+                UpdateToolbarState();
+            };
             bar.Children.Add(button);
             colorButtons.Add(value, button);
         }
@@ -157,6 +168,7 @@ namespace CordShelf
         {
             var button = Button(value == 4 ? "·" : value == 8 ? "●" : "⬤");
             button.ToolTip = Loc.L("Line width", "Grosor", "线宽") + " " + value;
+            button.Focusable = false;
             button.Click += delegate { stroke = value; UpdateToolbarState(); };
             bar.Children.Add(button);
             widthButtons.Add(value, button);
@@ -223,7 +235,7 @@ namespace CordShelf
 
         void UpdateHistoryButtons()
         {
-            if (undoButton != null) undoButton.IsEnabled = marks.Count > 0;
+            if (undoButton != null) undoButton.IsEnabled = marks.Count > 0 || textEditors.Count > 0;
             if (redoButton != null) redoButton.IsEnabled = undone.Count > 0;
         }
 
@@ -231,8 +243,8 @@ namespace CordShelf
         {
             start = Clamp(e.GetPosition(drawing));
             if (tool == Tool.Text) { AddText(start); return; }
+            if (!drawing.CaptureMouse()) return;
             drawingNow = true;
-            drawing.CaptureMouse();
             if (tool == Tool.Arrow)
             {
                 arrow = new ArrowShape(color, stroke);
@@ -260,17 +272,32 @@ namespace CordShelf
         {
             if (!drawingNow) return;
             drawingNow = false;
-            drawing.ReleaseMouseCapture();
-            Point end = Clamp(e.GetPosition(drawing));
-            if (arrow != null) arrow.Set(start, end);
-            else if (rectangle != null) SetRectangle(rectangle, start, end);
-            if (tool == Tool.Mosaic && mosaicSelection != null)
+            try
             {
-                drawing.Children.Remove(mosaicSelection);
-                AddMosaic(start, end);
+                drawing.ReleaseMouseCapture();
+                Point end = Clamp(e.GetPosition(drawing));
+                if (arrow != null) arrow.Set(start, end);
+                else if (rectangle != null) SetRectangle(rectangle, start, end);
+                if (mosaicSelection != null)
+                {
+                    drawing.Children.Remove(mosaicSelection);
+                    AddMosaic(start, end);
+                }
+                else if (arrow != null) AddMarkIfDragged(arrow.Root, end);
+                else if (rectangle != null) AddMarkIfDragged(rectangle, end);
             }
-            else if (arrow != null) AddMarkIfDragged(arrow.Root, end);
-            else if (rectangle != null) AddMarkIfDragged(rectangle, end);
+            catch { CancelDrawing(); throw; }
+            finally { arrow = null; rectangle = mosaicSelection = null; }
+        }
+
+        bool interrupted;
+        void CancelDrawing(bool warn = true)
+        {
+            drawingNow = false;
+            if (warn) interrupted = true;
+            if (drawing.IsMouseCaptured) drawing.ReleaseMouseCapture();
+            if (arrow != null) drawing.Children.Remove(arrow.Root);
+            if (rectangle != null) drawing.Children.Remove(rectangle);
             arrow = null;
             rectangle = null;
             mosaicSelection = null;
@@ -297,20 +324,30 @@ namespace CordShelf
 
         void AddText(Point at)
         {
+            foreach (var pending in textEditors.ToArray()) CommitText(pending);
             var box = new TextBox { FontSize = 32, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(color), Background = new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)), BorderBrush = new SolidColorBrush(color), MinWidth = 180, AcceptsReturn = false };
             Canvas.SetLeft(box, at.X);
             Canvas.SetTop(box, at.Y);
             box.LostKeyboardFocus += delegate { CommitText(box); };
-            box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { CommitText(box); e.Handled = true; } if (e.Key == Key.Escape) { drawing.Children.Remove(box); textEditors.Remove(box); } };
+            box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { CommitText(box); e.Handled = true; } if (e.Key == Key.Escape) { e.Handled = true; DiscardText(box); } };
             drawing.Children.Add(box);
             textEditors.Add(box);
+            UpdateHistoryButtons();
             box.Focus();
+        }
+
+        void DiscardText(TextBox box)
+        {
+            textEditors.Remove(box);
+            drawing.Children.Remove(box);
+            UpdateHistoryButtons();
         }
 
         void CommitText(TextBox box)
         {
             if (!textEditors.Contains(box)) return;
             textEditors.Remove(box);
+            UpdateHistoryButtons();
             double x = Canvas.GetLeft(box), y = Canvas.GetTop(box);
             drawing.Children.Remove(box);
             if (String.IsNullOrWhiteSpace(box.Text)) return;
@@ -325,11 +362,13 @@ namespace CordShelf
         {
             int x = Math.Max(0, (int)Math.Floor(Math.Min(a.X, b.X)));
             int y = Math.Max(0, (int)Math.Floor(Math.Min(a.Y, b.Y)));
-            int w = Math.Min(source.PixelWidth - x, (int)Math.Ceiling(Math.Abs(a.X - b.X)));
-            int h = Math.Min(source.PixelHeight - y, (int)Math.Ceiling(Math.Abs(a.Y - b.Y)));
-            if (w < 2 || h < 2) return;
+            // Round each edge outwards, including partial pixels on both sides.
+            int w = Math.Min(source.PixelWidth, (int)Math.Ceiling(Math.Max(a.X, b.X))) - x;
+            int h = Math.Min(source.PixelHeight, (int)Math.Ceiling(Math.Max(a.Y, b.Y))) - y;
+            if (w < 2 && h < 2) return; // A click is not an interrupted redaction.
+            if (w < 2 || h < 2) { interrupted = true; return; }
             var crop = new CroppedBitmap(source, new Int32Rect(x, y, w, h));
-            var pixels = new TransformedBitmap(crop, new ScaleTransform(1.0 / MosaicBlock, 1.0 / MosaicBlock));
+            var pixels = new TransformedBitmap(crop, new ScaleTransform(1.0 / Math.Min(w, MosaicBlock), 1.0 / Math.Min(h, MosaicBlock)));
             var image = new Image { Source = pixels, Width = w, Height = h, Stretch = Stretch.Fill, IsHitTestVisible = false };
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
             Canvas.SetLeft(image, x);
@@ -347,7 +386,11 @@ namespace CordShelf
 
         void Undo()
         {
-            foreach (var box in textEditors.ToArray()) CommitText(box);
+            if (textEditors.Count != 0)
+            {
+                foreach (var box in textEditors.ToArray()) DiscardText(box);
+                return;
+            }
             if (marks.Count == 0) return;
             UIElement mark = marks[marks.Count - 1];
             marks.RemoveAt(marks.Count - 1);
@@ -367,6 +410,12 @@ namespace CordShelf
 
         void Keys(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Escape && drawingNow)
+            {
+                CancelDrawing(false);
+                e.Handled = true;
+                return;
+            }
             if (Keyboard.FocusedElement is TextBox) return;
             if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
             if (e.Key == Key.Z) { Undo(); e.Handled = true; }
@@ -380,6 +429,16 @@ namespace CordShelf
 
         void Save()
         {
+            if (drawingNow) CancelDrawing();
+            if (interrupted)
+            {
+                interrupted = false;
+                Prompts.Show(this, Loc.L("An unfinished mark was discarded. Check redactions before saving again.",
+                    "Se descartó una marca incompleta. Revisa la imagen antes de guardar.",
+                    "未完成的标注已取消，本次未保存。请检查打码区域，确认无误后再保存。"),
+                    "CordShelf", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             foreach (var box in textEditors.ToArray()) CommitText(box);
             RenderTargetBitmap output = null;
             try
@@ -391,10 +450,7 @@ namespace CordShelf
                 var encoder = new PngBitmapEncoder();
                 encoder.Frames.Add(BitmapFrame.Create(output));
                 string path = outputPath();
-                string temp = path + ".pegline";
-                using (var stream = File.Create(temp)) encoder.Save(stream);
-                File.Copy(temp, path, true);
-                File.Delete(temp);
+                Settings.Commit(path, stream => encoder.Save(stream), false);
                 DialogResult = true;
             }
             catch (Exception)

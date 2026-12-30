@@ -11,6 +11,8 @@ namespace CordShelf
     /// the tray draws it live so it stays sharp at any DPI.
     static class AppIcon
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool DestroyIcon(IntPtr icon);
         public static Bitmap Draw(int size)
         {
             var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -126,7 +128,12 @@ namespace CordShelf
         public static Icon Tray(double scale)
         {
             int size = Math.Max(16, (int)Math.Round(16 * scale));
-            using (var bmp = Draw(size)) return Icon.FromHandle(bmp.GetHicon());
+            using (var bmp = Draw(size))
+            {
+                IntPtr handle = bmp.GetHicon();
+                try { using (var icon = Icon.FromHandle(handle)) return (Icon)icon.Clone(); }
+                finally { DestroyIcon(handle); }
+            }
         }
 
         /// Writes a multi-size .ico (PNG entries, Vista and later).

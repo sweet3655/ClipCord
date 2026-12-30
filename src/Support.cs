@@ -84,22 +84,71 @@ namespace CordShelf
             }
         }
 
+        static bool configBlocked, cardsBlocked;
+        static readonly HashSet<string> removedWhileBlocked = new HashSet<string>();
+
+        internal static string[] ReadRows(string path, ref bool blocked)
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                string[] rows = File.ReadAllLines(path);
+                blocked = false;
+                return rows;
+            }
+            catch (FileNotFoundException) { blocked = false; return new string[0]; }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            blocked = true;
+            Trace.Write("Cannot read " + Path.GetFileName(path) + ". Writes suspended until a successful read.");
+            return new string[0];
+        }
+
+        internal static void Commit(string path, Action<FileStream> write, bool backup, bool createOnly = false)
+        {
+            var tmp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), Guid.NewGuid().ToString("N") + ".tmp");
+            using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                try { write(stream); stream.Flush(true); }
+                catch { stream.Dispose(); File.Delete(tmp); throw; }
+            }
+            try
+            {
+                if (!createOnly && File.Exists(path)) File.Replace(tmp, path, backup ? path + ".bak" : null);
+                else File.Move(tmp, path);
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        }
+
+        static bool Store(string path, IEnumerable<string> rows, bool blocked)
+        {
+            if (blocked) return false;
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                Commit(path, stream => {
+                    // Small settings updates (including knot releases) share the buffered stream.
+                    using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), path == file ? 256 : 4096, true))
+                        foreach (var row in rows) writer.WriteLine(row);
+                }, true);
+                return true;
+            }
+            catch (IOException ex) { Trace.Write(ex.Message); }
+            catch (UnauthorizedAccessException ex) { Trace.Write(ex.Message); }
+            return false;
+        }
+
         static Dictionary<string, string> Values
         {
             get
             {
                 if (values != null) return values;
                 values = new Dictionary<string, string>();
-                try
+                foreach (var row in ReadRows(file, ref configBlocked))
                 {
-                    if (File.Exists(file))
-                        foreach (var line in File.ReadAllLines(file))
-                        {
-                            int i = line.IndexOf('=');
-                            if (i > 0) values[line.Substring(0, i)] = line.Substring(i + 1);
-                        }
+                    int i = row.IndexOf('=');
+                    if (i > 0) values[row.Substring(0, i)] = row.Substring(i + 1);
                 }
-                catch (IOException) { }
                 return values;
             }
         }
@@ -122,50 +171,114 @@ namespace CordShelf
             return Values.TryGetValue(key, out v) ? v : null;
         }
 
+        static System.Windows.Threading.DispatcherTimer configRetry;
+        static int configAttempts;
+        static bool dirty;
+
+        static void RecoverSettings()
+        {
+            if (!configBlocked) return;
+            var pending = values;
+            values = null;
+            var recovered = Values;
+            foreach (var pair in pending) recovered[pair.Key] = pair.Value;
+            foreach (var removed in removedWhileBlocked) recovered.Remove(removed);
+            if (!configBlocked) removedWhileBlocked.Clear();
+        }
+
         public static void SetString(string key, string value)
         {
-            Values[key] = value;
-            try
+            var current = Values;
+            bool retrying = configBlocked;
+            if (retrying) { RecoverSettings(); current = Values; }
+            if (value == null)
             {
-                Directory.CreateDirectory(Dir);
-                var lines = new List<string>();
-                foreach (var kv in Values) lines.Add(kv.Key + "=" + kv.Value);
-                File.WriteAllLines(file, lines);
+                if (configBlocked) removedWhileBlocked.Add(key);
+                if (!current.Remove(key) && !retrying) return;
             }
-            catch (IOException) { }
+            else
+            {
+                removedWhileBlocked.Remove(key);
+                current[key] = value;
+            }
+            dirty = true;
+            configAttempts = 0;
+            RetrySettings();
         }
+
+        internal static bool FlushSettings()
+        {
+            if (!dirty) return true;
+            RecoverSettings();
+            if (configBlocked) return false;
+            var lines = new List<string>();
+            foreach (var kv in Values) lines.Add(kv.Key + "=" + kv.Value);
+            dirty = !Store(file, lines, false);
+            if (!dirty && configRetry != null) configRetry.Stop();
+            return !dirty;
+        }
+
+        static void RetrySettings()
+        {
+            if (configRetry != null) configRetry.Stop();
+            if (FlushSettings() || configAttempts >= 3) return;
+            if (configRetry == null)
+            {
+                configRetry = new System.Windows.Threading.DispatcherTimer();
+                configRetry.Tick += delegate { RetrySettings(); };
+            }
+            configRetry.Interval = TimeSpan.FromSeconds(1 << configAttempts++);
+            configRetry.Start();
+        }
+
+        internal static bool CardsBlocked { get { return cardsBlocked; } }
+        internal static bool StoreCards(IEnumerable<string> rows) { return Store(peggedFile, rows, cardsBlocked); }
 
         public static string[] Pegged
         {
-            get
-            {
-                try { return File.Exists(peggedFile) ? File.ReadAllLines(peggedFile) : new string[0]; }
-                catch (IOException) { return new string[0]; }
-            }
-            set
-            {
-                try
-                {
-                    Directory.CreateDirectory(Dir);
-                    File.WriteAllLines(peggedFile, value);
-                }
-                catch (IOException) { }
-            }
+            get { return ReadRows(peggedFile, ref cardsBlocked); }
+            set { Store(peggedFile, value, cardsBlocked); }
         }
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+        internal static bool LegacyRun(string command)
+        {
+            string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "ClipCord", "ClipCord.exe");
+            return !String.IsNullOrEmpty(command) && String.Equals(command.Trim().Trim('"'),expected,StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool StartupAllowed(byte[] status)
+        {
+            return status == null || (status.Length != 0 && (status[0] == 2 || status[0] == 6));
+        }
+
+        static bool AllowedByWindows(string name)
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"))
+                return StartupAllowed(key == null ? null : key.GetValue(name) as byte[]);
+        }
 
         public static bool OpensAtLogin
         {
             get
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
-                    return key != null && key.GetValue("CordShelf") != null;
+                    return key != null && !String.IsNullOrWhiteSpace(key.GetValue("CordShelf") as string) && AllowedByWindows("CordShelf");
             }
             set
             {
                 using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
+                    if (value && !AllowedByWindows("CordShelf"))
+                        throw new InvalidOperationException(Loc.L("Enable CordShelf in Task Manager's Startup apps.",
+                            "Activa CordShelf en las aplicaciones de inicio del Administrador de tareas.",
+                            "请先在任务管理器的「启动应用」中启用 CordShelf。"));
+                    var legacy = key.GetValue("ClipCord") as string;
+                    if (value && LegacyRun(legacy) && File.Exists(legacy.Trim().Trim('"')) && AllowedByWindows("ClipCord"))
+                        throw new InvalidOperationException(Loc.L("Turn off ClipCord startup first.", "Desactiva primero el inicio de ClipCord.", "请先关闭旧版 ClipCord 的开机启动，避免两个程序同时启动。"));
                     if (value) key.SetValue("CordShelf", "\"" + System.Reflection.Assembly.GetEntryAssembly().Location + "\"");
                     else key.DeleteValue("CordShelf", false);
                 }
@@ -178,18 +291,30 @@ namespace CordShelf
     /// Recycle Bin. No files to ship, no volume surprises.
     static class Sounds
     {
-        static byte[] tink, pop, rustle;
+        static SoundPlayer tink, pop, rustle;
+
+        internal static void Shutdown()
+        {
+            foreach (var p in new[] { tink, pop, rustle })
+            {
+                if (p == null) continue;
+                var stream = p.Stream;
+                p.Dispose();
+                if (stream != null) stream.Dispose();
+            }
+            tink = pop = rustle = null;
+        }
 
         public static void Tink() { Play(ref tink, 0); }
         public static void Pop() { Play(ref pop, 1); }
         public static void Rustle() { Play(ref rustle, 2); }
 
-        static void Play(ref byte[] cache, int kind)
+        static void Play(ref SoundPlayer cache, int kind)
         {
             try
             {
-                if (cache == null) cache = Make(kind);
-                new SoundPlayer(new MemoryStream(cache)).Play();
+                if (cache == null) cache = new SoundPlayer(new MemoryStream(Make(kind), false));
+                cache.Play();
             }
             catch (Exception) { }
         }

@@ -66,7 +66,7 @@ const copy={
 const zone=document.querySelector('#zone'),file=document.querySelector('#file'),img=document.querySelector('img'),icon=document.querySelector('svg'),info=document.querySelector('#info'),statusLine=document.querySelector('#status');
 const brandEl=document.querySelector('header strong'),badgeEl=document.querySelector('#badge'),headingEl=document.querySelector('#heading'),leadEl=document.querySelector('#lead'),resetBtn=document.querySelector('#reset'),footerEl=document.querySelector('#footer');
 const langBtns=document.querySelectorAll('.lang-switch button');
-let lang='en',url,state={kind:'empty'};
+let lang='en',url,pending,state={kind:'empty'};
 function renderState(){
  const t=copy[lang];
  if(state.kind==='empty'){
@@ -97,24 +97,36 @@ function applyLang(next){
  langBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===lang)));
  renderState();
 }
+function discardPending(){
+ if(pending)URL.revokeObjectURL(pending);
+ pending=null;
+}
 function clearPreview(){
+ discardPending();
  if(url)URL.revokeObjectURL(url);url=null;
  img.hidden=true;img.removeAttribute('src');icon.style.display='';
  file.value='';state={kind:'empty'};renderState();
 }
 function show(f,method){
- clearPreview();
+ discardPending();
+ zone.classList.remove('hover');
+ file.value='';
  const fail=()=>{state={kind:'error'};renderState()};
- if(!f||!f.type.startsWith('image/'))return fail();
- const current=url=URL.createObjectURL(f);
- img.onload=()=>{
-  if(url!==current)return;
+ if(!f||(f.type&&!f.type.startsWith('image/')))return fail();
+ const probe=new Image();
+ const current=pending=URL.createObjectURL(f);
+ probe.onload=()=>{
+  if(pending!==current)return;
+  pending=null;
+  if(url)URL.revokeObjectURL(url);
+  url=current;
+  img.src=current;
   icon.style.display='none';img.hidden=false;
-  state={kind:'ok',method,name:f.name,w:img.naturalWidth,h:img.naturalHeight,size:f.size,type:f.type};
+  state={kind:'ok',method,name:f.name,w:probe.naturalWidth,h:probe.naturalHeight,size:f.size,type:f.type||'image'};
   renderState();
  };
- img.onerror=()=>{if(url===current)fail()};
- img.src=current;
+ probe.onerror=()=>{if(pending===current){discardPending();fail()}};
+ probe.src=current;
 }
 langBtns.forEach(b=>{b.onclick=()=>applyLang(b.dataset.lang)});
 window.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';zone.classList.add('hover')};

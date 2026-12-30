@@ -24,6 +24,8 @@ namespace CordShelf
                 RunWindowTests();
                 RunPinTests();
                 FileCardTests.Run();
+                RecoveryTests.Run();
+                ReviewTests.Run();
                 Console.WriteLine("All preview tests passed.");
                 app.Shutdown();
                 return 0;
@@ -33,6 +35,20 @@ namespace CordShelf
                 Console.Error.WriteLine(e);
                 return 1;
             }
+#if TEST_CORDSHELF
+            finally
+            {
+                var path = Path.GetFullPath(Settings.Dir);
+                Guid token;
+                if (Path.GetDirectoryName(path).Equals(Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) &&
+                    Path.GetFileName(path).StartsWith("CordShelf-test-") &&
+                    Guid.TryParseExact(Path.GetFileName(path).Substring("CordShelf-test-".Length), "N", out token) && Directory.Exists(path))
+                {
+                    try { Directory.Delete(path, true); }
+                    catch (IOException ex) { Console.Error.WriteLine(ex.Message); }
+                }
+            }
+#endif
         }
 
         static void Check(bool condition, string message)
@@ -40,7 +56,7 @@ namespace CordShelf
             if (!condition) throw new Exception(message);
         }
 
-        static void Pump(int milliseconds)
+        internal static void Pump(int milliseconds)
         {
             var frame = new DispatcherFrame();
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
@@ -73,6 +89,15 @@ namespace CordShelf
             return Forms.Application.OpenForms.OfType<ImagePreviewWindow>().FirstOrDefault(w => w.Visible);
         }
 
+        static int RenderAlpha(Window window)
+        {
+            var bitmap = new RenderTargetBitmap(40,40,96,96,PixelFormats.Pbgra32);
+            bitmap.Render(window);
+            var sample = new byte[4];
+            bitmap.CopyPixels(new Int32Rect(25,25,1,1),sample,4,0);
+            return sample[3];
+        }
+
         static void RunPinTests()
         {
             var path = Path.Combine(Path.GetTempPath(), "cordshelf-pin-" + Guid.NewGuid() + ".png");
@@ -97,9 +122,21 @@ namespace CordShelf
             try
             {
                 Pump(60);
+                Check(((Grid)pin.Content).Children.OfType<Button>().Single().Visibility == Visibility.Hidden, "Pin close starts visible");
+                var handle = new System.Windows.Interop.WindowInteropHelper(pin).Handle;
+                for (int i=0; i<12; i++) pin.AdjustOpacity(-120);
+                Pump(80);
+                int alpha = RenderAlpha(pin);
+                Check((Native.GetWindowLong(handle,Native.GWL_EXSTYLE) & Native.WS_EX_LAYERED) != 0 &&
+                    pin.Opacity == .2 && Math.Abs(alpha-51)<=1, "Pin not layered or wrong rendered alpha "+alpha);
+                for (int i=0; i<12; i++) pin.AdjustOpacity(120);
+                Pump(80);
+                Check(pin.Opacity == 1 && RenderAlpha(pin)==255,"Restoring opaque pin failed");
+                Console.WriteLine("PASS initial close hidden, layered pin, rendered alpha "+alpha+" through 255.");
                 var image = FindImage((DependencyObject)pin.Content);
                 Func<int> width = () => ((BitmapSource)image.Source).PixelWidth;
                 double dpi = VisualTreeHelper.GetDpi(pin).DpiScaleX;
+                Until(() => Math.Abs(width() - Math.Min(3000, Math.Ceiling(Math.Min((pin.Width-4)*dpi,(pin.Height-4)*dpi*16/9)))) <= 2);
                 int initial = width();
                 Check(initial <= (pin.Width - 4) * dpi + 2 && initial <= 3000,
                     "Pin decoded pixels beyond the initial viewport.");

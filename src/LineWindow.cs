@@ -46,6 +46,7 @@ namespace CordShelf
 
         public static double ScaleOf(Forms.Screen s)
         {
+            if (s == null) return 1;
             var b = s.Bounds;
             return ScaleAt(new System.Drawing.Point(b.X + b.Width / 2, b.Y + b.Height / 2));
         }
@@ -140,15 +141,14 @@ namespace CordShelf
     partial class LineWindow : ScreenWindow
     {
         readonly Line line;
+        readonly List<Pegged> liveCards = new List<Pegged>();
         readonly Canvas slider = new Canvas();
         readonly Canvas rope = new Canvas();
-        readonly Border hint = new Border();
         readonly Dictionary<Guid, CardView> cards = new Dictionary<Guid, CardView>();
         readonly TranslateTransform slide = new TranslateTransform(0, -(Layout.PanelHeight + 12));
         readonly Spring slideSpring = new Spring(0.42, 0.82, -(Layout.PanelHeight + 12));
 
         double hideT = -1, hideFrom;
-        double hintOpacity;
         TimeSpan lastFrame;
         double ropeWidth = -1;
         public IntPtr Handle;
@@ -156,7 +156,6 @@ namespace CordShelf
         bool clickThrough = true;
         bool animating;
         double remaining;
-        readonly StackPanel tools = new StackPanel { Orientation = Orientation.Vertical };
         Guid sorting;
         double sortX;
 
@@ -180,7 +179,7 @@ namespace CordShelf
         public void ExternalDrag(bool active)
         {
             // Free even the topmost upload fields without destroying the OLE source HWND.
-            if (active) { ArmFileDrop(false); SetClickThrough(true); }
+            if (active) { CloseTools(); ArmFileDrop(false); SetClickThrough(true); }
             slider.Opacity = active ? 0 : 1;
             if (!active && line.Revealed) Animate();
         }
@@ -200,43 +199,19 @@ namespace CordShelf
             if (line.Revealed) Animate();
         }
 
+        public void CancelPress()
+        {
+            // Release only our own capture. LostMouseCapture cancels both
+            // the pending click and the note's long-press timer before hiding.
+            if (line.PressedId != Guid.Empty && IsMouseCaptureWithin)
+                System.Windows.Input.Mouse.Capture(null);
+        }
+
         public void CancelSort()
         {
             if (sorting == Guid.Empty) return;
             EndSort(sorting, false);
             System.Windows.Input.Mouse.Capture(null);
-        }
-
-        public bool OnTools(Native.POINT p)
-        {
-            var pt = ToLocal(p);
-            return pt.X >= DipWidth - 58 && pt.X < DipWidth - 6 && pt.Y >= 16 &&
-                pt.Y < (recycleButton.Visibility == Visibility.Visible ? 100 : 60);
-        }
-
-        readonly Border recycleButton;
-
-        Border Tool(string glyph, string help, Action action)
-        {
-            var chip = new Border {
-                Background = new SolidColorBrush(Color.FromArgb(243,30,56,74)),
-                CornerRadius = new CornerRadius(17), Width = 34, Height = 34, Margin = new Thickness(0,0,0,6),
-                Cursor = System.Windows.Input.Cursors.Hand, ToolTip = help,
-                Child = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"),
-                    FontSize = 15, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center }
-            };
-            chip.MouseEnter += delegate { chip.Background = new SolidColorBrush(Color.FromRgb(0,119,139)); };
-            chip.MouseLeave += delegate { chip.Background = new SolidColorBrush(Color.FromArgb(243,30,56,74)); };
-            chip.MouseLeftButtonDown += (s,e) => { e.Handled = true; chip.CaptureMouse(); };
-            chip.MouseLeftButtonUp += (s,e) => {
-                if (!chip.IsMouseCaptured) return;
-                chip.ReleaseMouseCapture();
-                if (chip.IsMouseOver) action();
-                e.Handled = true;
-            };
-            tools.Children.Add(chip);
-            return chip;
         }
 
         public LineWindow(Line line)
@@ -254,22 +229,9 @@ namespace CordShelf
 
             slider.RenderTransform = slide;
             slider.Children.Add(rope);
-            hint.CornerRadius = new CornerRadius(14);
-            hint.Background = Frame.Glass();
-            hint.BorderBrush = Frame.Edge();
-            hint.BorderThickness = new Thickness(0.75);
-            hint.Padding = new Thickness(12, 5, 12, 6);
-            hint.IsHitTestVisible = false;
-            hint.Child = new TextBlock
-            {
-                Text = Loc.L("Take a screenshot or drop files and folders here", "Haz una captura o suelta archivos y carpetas aquí",
-                             "截图，或把文件和文件夹拖到绳上"),
-                FontSize = 12, FontWeight = FontWeights.Medium, Foreground = new SolidColorBrush(Color.FromRgb(70, 70, 70))
-            };
-            slider.Children.Add(hint);
             var root = new Canvas { ClipToBounds = true };
-            InitFileDrop(root);
             root.Children.Add(slider);
+            InitFileDrop(root);
             Content = root;
 
             SourceInitialized += delegate
@@ -278,12 +240,14 @@ namespace CordShelf
                 Native.SetExStyle(Handle, Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TRANSPARENT, true);
                 HwndSource.FromHwnd(Handle).AddHook(WndProc);
             };
-            Tool("\uE710", Loc.L("Add files or folders", "Añadir archivos o carpetas", "挂文件或文件夹，也可以直接拖到绳上"), ShowAddMenu);
-            recycleButton = Tool("\uE74D", Loc.L("Recycle hanging screenshots…", "Reciclar capturas…", "仅回收绳上截图（先确认）"), line.RecycleVisible);
-            recycleButton.Visibility = Visibility.Collapsed;
-            slider.Children.Add(tools);
-            Canvas.SetZIndex(tools, 100);
-            Canvas.SetTop(tools, 21);
+            Tool("\uE710",Loc.L("Add","Añadir","添加"),Paint(104,255,224),ShowAddMenu);
+            recycleButton=Tool("\uE74D",Loc.L("Recycle","Reciclar","回收截图"),Paint(255,182,160),line.RecycleVisible);
+            recycleButton.IsEnabled=false;
+            recycleButton.Opacity=.4;
+            clearButton=Tool("\uE711",ClearSelectionTitle,Brushes.White,delegate { line.ClearSelection(); CloseTools(); });
+            clearButton.Width=100;
+            clearButton.Visibility=Visibility.Collapsed;
+            InitKnot();
             IsVisibleChanged += delegate { if (!IsVisible) Rest(); else if (line.Revealed) Animate(); };
             Closed += delegate { Rest(); };
             PreviewMouseDown += delegate { if (line.Revealed) Animate(); };
@@ -305,7 +269,9 @@ namespace CordShelf
         /// the pointer: that is where you just took the screenshot.
         public void PlaceOnScreen(Forms.Screen screen = null)
         {
+            CancelKnot();
             Screen = screen ?? Screens.UnderPointer();
+            if (Screen == null) return;
             var area = Screen.WorkingArea;
             int height = (int)Math.Ceiling(Layout.PanelHeight * Screens.ScaleOf(Screen));
             Place(new System.Drawing.Rectangle(area.X, area.Y, area.Width, height));
@@ -324,8 +290,7 @@ namespace CordShelf
         public void SetClickThrough(bool on)
         {
             if (on == clickThrough || Handle == IntPtr.Zero) return;
-            clickThrough = on;
-            Native.SetExStyle(Handle, Native.WS_EX_TRANSPARENT, on);
+            if (Native.SetExStyle(Handle, Native.WS_EX_TRANSPARENT, on)) clickThrough = on;
         }
 
         /// The photo under a point in screen pixels, if any.
@@ -333,28 +298,37 @@ namespace CordShelf
         {
             var local = ToLocal(p);
             double x = local.X, y = local.Y;
-            foreach (var c in cards.Values)
+            CardView top = null;
+            int topZ = int.MinValue;
+            // WPF draws later siblings on top at the same Z index.
+            for (int i = slider.Children.Count - 1; i >= 0; --i)
             {
-                if (c.Item.Falling) continue;
+                var c = slider.Children[i] as CardView;
+                if (c == null || c.Item.Falling || c.Item.Flying || !c.IsHitTestVisible ||
+                    !c.IsVisible || c.Opacity <= 0) continue;
                 // Generous: the hover zoom and the tilt push the corners, and
                 // the cross sits right on one, a few points outside the frame.
                 var r = c.HitRect;
                 r.Inflate(10, 10);
-                if (r.Contains(x, y)) return c.Item.Id;
+                if (!r.Contains(x, y)) continue;
+                int z = Canvas.GetZIndex(c);
+                if (top != null && z <= topZ) continue;
+                top = c;
+                topZ = z;
             }
-            return Guid.Empty;
+            return top == null ? Guid.Empty : top.Item.Id;
         }
 
         /// Where a card will hang, in device pixels, using the same layout as
         /// the line itself.
         public Rect? CardFrame(Guid id)
         {
-            int index = line.Items.FindIndex(i => i.Id == id);
+            int index = liveCards.FindIndex(i => i.Id == id);
             if (index < 0) return null;
             double width = DipWidth;
-            double x = DragRoute.Places(line.Items, width, -1, 0)[index];
+            double x = DragRoute.Places(liveCards, width, -1, 0)[index];
             double top = Layout.RopeY(x, width) - Layout.PinAbove + Frame.CardOffsetBelowTop;
-            var thumb = line.Items[index].Thumb;
+            var thumb = liveCards[index].Thumb;
             var size = Frame.CardSize(thumb.PixelWidth, thumb.PixelHeight);
             return ToScreen(new Rect(x - size.Width / 2, top, size.Width, size.Height));
         }
@@ -374,23 +348,29 @@ namespace CordShelf
         /// Keeps the views in step with the line's items.
         public void Sync()
         {
-            recycleButton.Visibility = line.Items.Any(i => !i.Falling && i.Kind == CardKind.Picture)
-                ? Visibility.Visible : Visibility.Collapsed;
+            RefreshTools();
             double width = DipWidth;
-            var live = new HashSet<Guid>(line.Items.Select(i => i.Id));
+            liveCards.Clear();
+            foreach (var item in line.Items)
+                if (!item.Falling) liveCards.Add(item);
+            var live = new HashSet<Guid>(liveCards.Select(i => i.Id));
             foreach (var gone in cards.Keys.Where(k => !live.Contains(k)).ToList())
             {
                 cards[gone].ReleaseImage();
                 slider.Children.Remove(cards[gone]);
                 cards.Remove(gone);
             }
-            for (int i = 0; i < line.Items.Count; i++)
+            for (int i = 0; i < liveCards.Count; i++)
             {
-                var item = line.Items[i];
-                if (cards.ContainsKey(item.Id)) continue;
-                var card = new CardView(item, line, DragRoute.Places(line.Items, width, -1, 0)[i]);
-                cards[item.Id] = card;
-                slider.Children.Add(card);
+                var item = liveCards[i];
+                CardView card;
+                if (!cards.TryGetValue(item.Id, out card))
+                {
+                    card = new CardView(item, line, DragRoute.Places(liveCards, width, -1, 0)[i]);
+                    cards[item.Id] = card;
+                    slider.Children.Add(card);
+                }
+                card.MarkSelected(line.Selected(item.Id));
             }
         }
 
@@ -460,22 +440,17 @@ namespace CordShelf
             }
             slide.Y = slideSpring.Value;
             if (!line.Revealed && hideT >= 1) { Rest(); Hide(); return; }
-            Canvas.SetLeft(tools, width - 48);
-            tools.Visibility = sorting == Guid.Empty ? Visibility.Visible : Visibility.Hidden;
+            PlaceKnot();
+            knot.Visibility = sorting == Guid.Empty ? Visibility.Visible : Visibility.Hidden;
+            if (sorting != Guid.Empty || !line.Revealed) CloseTools();
 
-            hintOpacity += ((line.Items.Count == 0 ? 1 : 0) - hintOpacity) * Math.Min(1, dt / 0.3 * 2);
-            hint.Opacity = hintOpacity;
-            hint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Canvas.SetLeft(hint, width / 2 - hint.DesiredSize.Width / 2);
-            Canvas.SetTop(hint, Layout.RopeY(width / 2, width) + 34 - hint.DesiredSize.Height / 2);
-
-            int from = sorting == Guid.Empty ? -1 : line.Items.FindIndex(p => p.Id == sorting);
-            double[] pos = DragRoute.Places(line.Items, width, from, sortX);
-            int slot = from < 0 ? -1 : DragRoute.Slot(DragRoute.Places(line.Items, width, -1, 0), from, sortX);
-            for (int i = 0; i < line.Items.Count; i++)
+            int from = sorting == Guid.Empty ? -1 : liveCards.FindIndex(p => p.Id == sorting);
+            double[] pos = DragRoute.Places(liveCards, width, from, sortX);
+            int slot = from < 0 ? -1 : DragRoute.Slot(DragRoute.Places(liveCards, width, -1, 0), from, sortX);
+            for (int i = 0; i < liveCards.Count; i++)
             {
                 CardView card;
-                if (!cards.TryGetValue(line.Items[i].Id, out card)) continue;
+                if (!cards.TryGetValue(liveCards[i].Id, out card)) continue;
                 int projected = from < 0 ? i : DragRoute.Project(i, from, slot);
                 if (Canvas.GetZIndex(card) != (i == from ? 10 : 0)) Canvas.SetZIndex(card, i == from ? 10 : 0);
                 card.Step(dt, pos[projected], width);

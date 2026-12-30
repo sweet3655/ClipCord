@@ -1,77 +1,92 @@
 <div align="center">
   <img src="docs/icon.png" width="84" height="84" alt="CordShelf icon">
   <h1>CordShelf</h1>
-  <p>Hang screenshots, files and folders at the top of your screen. Drag to attach or click a file card to copy its path.</p>
+  <p>Keep screenshots, files and folders at the top of your Windows desktop. Drag sideways to arrange them or down to attach them.</p>
   <p>Windows 10 / 11 · .NET Framework 4.8 · MIT</p>
   <p><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
-![Three screenshots hanging from the line, with a Recycle Bin button on the right](docs/preview.png)
+![A screenshot, an itinerary PDF and a trip photos folder hang on the line. The green knot reveals Add and Recycle.](docs/preview.png)
 
-Writing a bug report? Take a few screenshots, switch to your issue tracker, and drag each one into the attachment area. The line stays open when you switch windows, click elsewhere, or remove the last screenshot. Press **Ctrl + Alt + T** to hide it or bring it back.
+Filing a bug report? Take a few screenshots, add a log file, then switch back to your browser and drag each attachment into the form. The line stays open when you switch apps, click the desktop or clear the cards. Press **Ctrl + Alt + T** to hide or show it.
 
-## Download v1.0.1
+[Downloads](https://github.com/sweet3655/CordShelf/releases) · [Customize shortcuts](#customize-shortcuts) · [User guide](docs/usage.md) · [Release notes](RELEASE.md)
 
-> These archived downloads now carry the CordShelf name. The original program inside is still called ClipCord. File and folder cards and the latest memory improvements are on the main branch. To try them, build from source using the instructions below.
+## What changed since v1.0.1
 
-**Fixed in v1.0.1** — The recycle confirmation now opens above other windows. **No** remains the default, so pressing Enter keeps your screenshots.
+| Task | v1.0.1 | v2.0.0 |
+| --- | --- | --- |
+| Gather attachments | Screenshots and text notes | Add existing files, folders and images too. Click a file or folder card to copy its full path |
+| Find tools | Recycle button at the right end | Hover over the green knot for **Add** and **Recycle**. Move the knot and resize its drop zone |
+| Clear screenshots | Recycle one or all | Ctrl-click a subset and confirm once |
+| Protect an unmarked capture | Check for matching images during editing and for 10 seconds after saving | Continue protection for 12 seconds after saving or canceling. Pause automatic capture for 12 seconds if the source cannot be verified |
+| Cancel markup | Tried to delete ClipCord’s copy | Keep the original and show its location |
+| Upgrade | `ClipCord.exe` | `CordShelf.exe` imports missing settings and card records from ClipCord |
 
-| Download | Getting started |
+## Download and upgrade
+
+Find **v2.0.0** on [GitHub Releases](https://github.com/sweet3655/CordShelf/releases) and choose an asset. Both editions share data for your Windows account. Only one instance runs at a time.
+
+| File | How to use it |
 | --- | --- |
-| [Installer (.exe)](https://github.com/sweet3655/CordShelf/releases/download/v1.0.1/CordShelf-v1.0.1-Setup.exe) | Matches your Windows display language (English, Spanish, or Simplified Chinese; defaults to English), installs ClipCord for your Windows account, and adds a Start menu entry. A desktop shortcut and launch at sign-in are optional. |
-| [Portable (.zip)](https://github.com/sweet3655/CordShelf/releases/download/v1.0.1/CordShelf-v1.0.1-Portable.zip) | Extract the ZIP to a folder you plan to keep, then double-click `ClipCord.exe`. No installation required. |
+| `CordShelf-v2.0.0-Setup.exe` | Install for your account with a Start menu entry. On a fresh install, launch at sign-in is checked by default. You can turn it off |
+| `CordShelf-v2.0.0-Portable.zip` | Extract to a permanent folder and run `CordShelf.exe`. Personal data still lives in your Windows profile |
+| `CordShelf-v2.0.0-Source.zip` | Source, build scripts, tests and documentation in English and Simplified Chinese |
 
-Both downloads contain the same app and share your screenshots, notes, and settings. Only one instance can run at a time. If ClipCord is running, right-click its system tray icon and select **Quit ClipCord** before installing or updating.
+**Upgrading from v1.0.1?** Save your edits and quit ClipCord from the tray. If setup detects the old installation, it offers to remove it after a successful install. Uncheck that option to keep it. CordShelf imports missing settings and card records on first launch. Keep the old data folders because screenshots and notes stay at their original paths. See the [migration guide](docs/usage.md).
 
-The app and installer are unsigned. You can verify your download against [SHA256SUMS.txt](https://github.com/sweet3655/CordShelf/releases/download/v1.0.1/SHA256SUMS.txt) on the [release page](https://github.com/sweet3655/CordShelf/releases/tag/v1.0.1). Uninstalling from Windows Settings keeps your screenshots, notes, and preferences.
+The app and installer are unsigned. Compare the download with `SHA256SUMS.txt` from the same release.
 
-## Attach your first screenshot
+## First attachment
 
-1. On first launch, enable **Handle screenshots** to capture images from the clipboard. You can change this later in the tray menu. With it turned off, CordShelf still watches the Windows Screenshots folder for new files.
-2. Press **Win + Shift + S** and select an area. When the screenshot appears on the line, drag it sideways to position it.
-3. Drag the screenshot down and drop it into a website’s attachment area, an app that accepts files, or File Explorer. Press **Esc** during the drag to cancel.
+1. Choose whether to enable **Handle screenshots**. With it on, press **Win + Shift + S** and select a region. With it off, CordShelf still picks up new images saved in the Windows Screenshots folder.
+2. Drag a file or folder from Explorer toward the green knot. Wait for **Release to hang**, then let go. Outside the drop zone you can still rearrange the first row of desktop icons.
+3. Drag a card down into a website or app that accepts file drops. To try this locally, open the [drag-and-drop test page](drag-and-drop-test-拖放自测.html) and drop a non-sensitive screenshot. The page previews it locally without uploading.
+4. If the website only offers a file picker, click the file card to copy its path. Paste it into the **File name** field with **Ctrl + V**. For a screenshot, right-click the card and choose **Copy file path**.
 
-To try this offline, open [drag-and-drop-test-拖放自测.html](drag-and-drop-test-拖放自测.html) in your browser from the installation folder or the extracted ZIP. Drop a screenshot onto the page to see its name, dimensions, and preview. The page keeps the image on your computer.
+## The knot and the cards
 
-CordShelf uses the Windows `CF_HDROP` format to offer the original file as a copy. If a destination only accepts pasted images, click the screenshot and press **Ctrl + V** in the destination. For a file picker, right-click the screenshot, choose **Copy file path**, and paste the path into the **File name** field.
+- **Add several items.** Hover over the knot and select **Add → Add files…** or **Add an existing folder…**. For a mix of files and folders, select them in Explorer, press **Ctrl + C** and choose **Add copied files and folders**.
+- **Move or resize the drop zone.** Drag the knot along the line and release to save. Right-click it and choose **Adjust drop zone**. Drag the middle to move it or either end to resize. Choose **Done** to save or press **Esc** to cancel.
+- **Recycle a selection.** Hold **Ctrl** and click screenshots. Click **×** on a selected screenshot or **Recycle** with the count on the knot toolbar. Review the count and confirm once. Use **Deselect** or hide the line to clear the selection. Selection applies to recycling. A drag still transfers one card.
+- **Keep your files.** Manually added images count as files. Their **×** takes the card down. Folder cards have no **×** and offer only **Open in File Explorer** and **Take down** on right-click. The tray’s **Take everything down** keeps files and clears pending offline records.
 
-## Files and folders
+| Card | Click | Double-click |
+| --- | --- | --- |
+| Captured or annotated screenshot | Copy the image | Open the image |
+| Manually added file, including an image | Copy the path | Locate the file in Explorer |
+| Folder | Copy the path | Open the folder |
+| Note | Copy the text | Open the note file |
 
-Drag one or more files and folders from Explorer onto the line. Release when the strip lights up. You can also use the **+** button or the tray menu to choose files, pick a folder, or add items you copied in Explorer.
+**Wait for uploads to finish before recycling.** Recycling can include the original screenshots saved by Windows. Batch recycling skips notes and manually added files and folders. Clicking **×** on an unselected screenshot still acts on that one card.
 
-| Action | Result |
-| --- | --- |
-| Click a card or **Path** | Copy its full path as text. |
-| Double-click | Select a file in Explorer or open a folder. |
-| Right-click → **Copy file** or **Copy folder** | Paste a copy into Explorer. |
-| Drag sideways or down | Rearrange the card or offer a copy to another app. Folder drops require support from the destination. |
-| Click **×** or choose **Take down** | Remove the card and keep the original. |
+## Customize shortcuts
 
-Manual cards store paths, even for images. Batch screenshot recycling skips them. If you move, rename or delete an original, its missing card comes off the line.
+Right-click the **CordShelf** icon near the taskbar clock. If you don’t see it, click **∧** to show hidden tray icons. Each shortcut entry shows its current assignment.
 
-On first use, CordShelf imports settings and card records from ClipCord without moving originals or overwriting existing preferences. Quit the old app first so both versions do not compete for shortcuts.
+| Tray menu entry | Default | Can I disable it? |
+| --- | --- | --- |
+| Show/hide shortcut | Ctrl + Alt + T | Keep one shortcut assigned so you can hide the line |
+| Screenshot shortcut | Ctrl + Alt + S | Yes. Capture and mark up with arrows, rectangles, text or mosaic masks |
+| Note shortcut | Ctrl + Alt + N | Yes. This hangs copied text as a note |
 
-## Shortcuts and controls
+### Change show/hide to Ctrl + Alt + G
 
-| Action | Result |
-| --- | --- |
-| **Ctrl + Alt + T** | Show or hide the line. Clicking the tray icon only shows it. |
-| **Ctrl + Alt + S** | Capture and annotate a screenshot with arrows, rectangles, text, or pixelation. |
-| **Ctrl + Alt + N** | Hang the text currently on the clipboard as a note. |
-| Hover over a screenshot | Preview a larger image. |
-| Click or double-click a screenshot | Click to copy the image. Double-click to open the original file. |
-| Right-click → **Pin on screen** | Keep a separate window on top. Scroll to zoom or hold **Ctrl** and scroll to adjust opacity. |
-| Right-click an external image → **Take down** | Remove it from the line and keep the file. To clear the entire line without deleting files, choose **Take everything down** from the tray menu. |
-| Click the Recycle Bin on the right | Review the count and confirm to recycle the screenshots on the line. Notes and manually added files and folders stay where they are. |
+1. Choose **Show/hide shortcut**. The dialog displays your current keys.
+2. Hold **Ctrl** and **Alt**, press **G**, then release all keys. Check that the dialog shows `Ctrl+Alt+G`. To correct a mistake, press a different combination.
+3. Click **OK** or press **Enter** after releasing all keys. The change takes effect immediately. Click **Cancel** or press **Esc** to keep the previous setting.
+4. Once the dialog closes, press the new shortcut twice to check that the line hides and reappears. To restore the default, reopen the same entry, press **Ctrl + Alt + T** and confirm.
 
-## Files and privacy
+Letters and numbers need at least one of **Ctrl, Alt, Shift or Win**. You can try **F1–F24** or **PrtScn** alone. If a shortcut is in use, try a different combination. For screenshots and notes, **No shortcut** disables the keys immediately. Both commands remain in the tray menu. Changing CordShelf’s screenshot shortcut leaves **Win + Shift + S** unchanged.
 
-- **Clipboard capture.** When enabled, CordShelf can also save images copied from other apps. Screenshots go to `%LOCALAPPDATA%\CordShelf\Screenshots` and notes to `%LOCALAPPDATA%\CordShelf\Notes`. Settings and file paths live in `%APPDATA%\CordShelf`. The portable version uses the same locations.
-- **Uploads.** The receiving app handles the file. Some chat apps send it immediately. Wait for an upload to finish before moving, renaming, or recycling the file.
-- **Removing files.** **Take down** keeps the file. **Discard** sends a CordShelf-managed copy to the Windows Recycle Bin. Batch recycling can include original files from the Windows Screenshots folder. When the line fills up, the oldest cards come off automatically and their files stay on disk.
-- **Memory.** Moving the pointer away releases the preview immediately. CordShelf reclaims removed thumbnails when idle. A pin loads an image sized for its window and stays open after you take down the card.
+[See troubleshooting, reactivation and testing steps](docs/usage.md#7-customize-shortcuts)
 
-See the [user guide](docs/usage.md) ([简体中文](docs/usage.zh-CN.md)) for more details.
+## Other controls and privacy
+
+- Right-click a screenshot and choose **Pin on screen**. Scroll to zoom or **Ctrl-scroll** to adjust opacity.
+- Press **Esc** during a drag to cancel it.
+
+With clipboard handling enabled, plain images copied from other apps may also be saved locally. CordShelf has no upload service. The destination handles each file you drop. If the source of a snip cannot be verified before editing, CordShelf warns you and pauses automatic capture for 12 seconds. Other screenshots during that pause are skipped too. Press **Ctrl + Alt + S** to retry immediately. Windows may save a separate unmarked original, so check the attachment before sending.
 
 ## Build from source
 
@@ -93,7 +108,7 @@ To build the installer, add [NSIS 3.13](https://sourceforge.net/projects/nsis/fi
 
 Installer tests use a temporary directory, test shortcuts, and isolated registry keys. The generated `CordShelf-Setup-QA.exe` is for testing only.
 
-Run `.\pack-release.ps1` to build and test the app, then write the installer, portable ZIP, source ZIP, and SHA-256 manifest to `dist\v1.0.1`. Publishing is a separate step.
+Run `.\pack-release.ps1` to build and test the app, then write the installer, portable ZIP, source ZIP, and SHA-256 manifest to `dist\v2.0.0`. Publishing is a separate step.
 
 ## Credits and license
 

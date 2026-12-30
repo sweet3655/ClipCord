@@ -32,7 +32,7 @@ namespace CordShelf
         public static bool SortHere(Point start, Point current, double width)
         {
             double rise = Math.Abs(current.Y - start.Y);
-            return current.X >= 0 && current.X < width && current.Y >= 0 &&
+            return current.X >= 0 && current.X < width && current.Y >= -4 &&
                    current.Y < Layout.PanelHeight && rise < 42 &&
                    (rise < 7 || Math.Abs(current.X - start.X) > rise);
         }

@@ -18,22 +18,24 @@ namespace CordShelf
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
 
-        public static void CancelBatch(Line line, LineWindow panel)
+        public static void CancelBatch(Line line, LineWindow panel, Guid? cross = null)
         {
             int count = line.HangingPictures().Length;
             var owner = new WindowInteropHelper(panel).Handle;
             bool found = false, owned = false, topmost = false, no = false;
             using (var timer = new Forms.Timer { Interval = 80 })
             {
+                var deadline = DateTime.UtcNow.AddSeconds(8);
                 timer.Tick += delegate
                 {
+                    if (DateTime.UtcNow >= deadline) { Console.Error.WriteLine("Timed out waiting for test dialog"); Environment.Exit(2); }
                     // Only inspect dialogs on this isolated test thread.
                     EnumThreadWindows(GetCurrentThreadId(), delegate(IntPtr h, IntPtr unused)
                     {
                         var name = new StringBuilder(64);
                         Native.GetClassName(h, name, name.Capacity);
                         if (name.ToString() != "#32770" || !IsWindowVisible(h)) return true;
-                        found = true;
+                        found = Gestures.MenuOpen;
                         owned = GetWindow(h, 4) == owner && !IsWindowEnabled(owner);
                         topmost = (Native.GetWindowLong(h, Native.GWL_EXSTYLE) & 8) != 0;
                         no = (SendMessage(h, 0x400, IntPtr.Zero, IntPtr.Zero).ToInt64() & 65535) == 7;
@@ -42,7 +44,8 @@ namespace CordShelf
                     }, IntPtr.Zero);
                 };
                 timer.Start();
-                line.RecycleVisible();
+                if (cross.HasValue) line.Cross(cross.Value);
+                else line.RecycleVisible();
             }
             if (!found || !owned || !topmost || !no || !IsWindowEnabled(owner) ||
                 count == 0 || count != line.HangingPictures().Length || Gestures.MenuOpen)

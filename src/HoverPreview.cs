@@ -177,6 +177,7 @@ namespace CordShelf
                 }
                 catch (Exception) { }
                 if (bitmap == null) return;
+                if (!File.Exists(path)) { bitmap.Dispose(); return; }
                 if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) { bitmap.Dispose(); return; }
                 try
                 {
@@ -184,7 +185,7 @@ namespace CordShelf
                     {
                         if (closed || !owner.IsVisible || !state.IsCurrent(version) || current != item
                             || item.Falling || item.Flying || !ReferenceEquals(item.Thumb, revision)
-                            || item.LastWrite != stamp || !File.Exists(path))
+                            || item.LastWrite != stamp)
                         {
                             bitmap.Dispose();
                             return;
@@ -264,6 +265,8 @@ namespace CordShelf
     sealed class ImagePreviewWindow : Forms.Form
     {
         readonly IntPtr ownerHandle;
+        Drawing.Size roundedSize;
+        int diameter;
         internal Drawing.Bitmap Picture { get; private set; }
 
         public ImagePreviewWindow(Window owner)
@@ -295,9 +298,10 @@ namespace CordShelf
         {
             Picture = bitmap;
             if (Bounds != bounds) Bounds = bounds;
-            if (!Visible)
+            int d = Math.Min(Math.Min(bounds.Width, bounds.Height), (int)Math.Round(2 * Frame.Radius * scale));
+            if (d < 1) return;
+            if (roundedSize != bounds.Size || diameter != d)
             {
-                int d = Math.Min(Math.Min(bounds.Width, bounds.Height), (int)Math.Round(2 * Frame.Radius * scale));
                 using (var path = new Drawing.Drawing2D.GraphicsPath())
                 {
                     int x = bounds.Width - d, y = bounds.Height - d;
@@ -306,8 +310,15 @@ namespace CordShelf
                     path.AddArc(x, y, d, d, 0, 90);
                     path.AddArc(0, y, d, d, 90, 90);
                     path.CloseFigure();
-                    Region = new Drawing.Region(path);
+                    var region = new Drawing.Region(path);
+                    try { Region = region; }
+                    catch { if (Region != region) region.Dispose(); throw; }
+                    roundedSize = bounds.Size;
+                    diameter = d;
                 }
+            }
+            if (!Visible)
+            {
                 if (!Native.SetLayeredWindowAttributes(Handle, 0, 255, Native.LWA_ALPHA)) return;
                 Show();
                 Native.SetWindowPos(Handle, Native.HWND_TOPMOST, bounds.X, bounds.Y,

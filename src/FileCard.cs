@@ -28,11 +28,16 @@ namespace CordShelf
                 if (path == null) return null;
                 bool folder = Directory.Exists(path);
                 if (!folder && !File.Exists(path)) return null;
-                string name = Path.GetFileName(path);
-                if (String.IsNullOrEmpty(name)) name = path;
-                return new Pegged(path, Render(name, folder), folder ? CardKind.Folder : CardKind.File);
+                return Label(path, folder);
             }
             catch (Exception) { return null; }
+        }
+
+        internal static Pegged Label(string path, bool folder)
+        {
+            string name = Path.GetFileName(path);
+            if (String.IsNullOrEmpty(name)) name = path;
+            return new Pegged(path, Render(name, folder), folder ? CardKind.Folder : CardKind.File);
         }
 
         // Keep the silhouette and name readable even in the drag ghost.

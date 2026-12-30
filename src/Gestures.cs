@@ -15,6 +15,14 @@ namespace CordShelf
     {
         public static bool IsDragging;
         public static bool MenuOpen;
+
+        internal static bool Modal(Func<bool> show)
+        {
+            if (MenuOpen) return false;
+            MenuOpen = true;
+            try { NotifyInteracting(); return show(); }
+            finally { MenuOpen = false; }
+        }
         /// Dismiss passive previews before any click, menu or drag starts.
         public static event Action Interacting;
 
@@ -28,11 +36,14 @@ namespace CordShelf
         /// on a slow click, short enough to feel deliberate.
         const double HoldSeconds = 0.45;
 
+        internal static bool ControlOnly(bool ctrl, bool alt) { return ctrl && !alt; }
+
         public static void Attach(FrameworkElement target, CardView card, Line line)
         {
             Point? down = null;
             LineWindow panel = null;
             bool startedDrag = false, didLongPress = false;
+            bool crossDown = false;
             var hold = new DispatcherTimer { Interval = TimeSpan.FromSeconds(HoldSeconds) };
             Guid id = card.Item.Id;
 
@@ -50,7 +61,7 @@ namespace CordShelf
             hold.Tick += delegate
             {
                 hold.Stop();
-                if (down == null || startedDrag) return;
+                if (down == null || startedDrag || !line.Revealed || !target.IsMouseCaptured) return;
                 didLongPress = true;
                 endPress();
                 line.Markup(id);
@@ -59,13 +70,17 @@ namespace CordShelf
             target.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
             {
                 e.Handled = true;
-                if (card.InCross(e.GetPosition(target)))
+                if (MenuOpen || IsDragging) return;
+                crossDown = false;
+                if (card.Item.Kind == CardKind.Picture && ControlOnly(
+                    (Native.GetAsyncKeyState(0x11) & 0x8000) != 0, (Native.GetAsyncKeyState(0x12) & 0x8000) != 0))
                 {
                     down = null;
-                    line.RecycleOne(id);
+                    if (e.ClickCount % 2 == 1) line.TogglePicture(id);
                     return;
                 }
-                if (e.ClickCount == 2)
+                crossDown = card.InCross(e.GetPosition(target));
+                if (!crossDown && e.ClickCount == 2)
                 {
                     down = null;
                     endPress();
@@ -78,8 +93,8 @@ namespace CordShelf
                 startedDrag = false;
                 didLongPress = false;
                 line.PressedId = id;
-                if (card.Item.IsNote) hold.Start();
-                target.CaptureMouse();
+                if (!crossDown && card.Item.IsNote) hold.Start();
+                if (!target.CaptureMouse()) { down = null; endPress(); }
             };
 
             Action<bool> endSort = commit =>
@@ -116,6 +131,9 @@ namespace CordShelf
             {
                 e.Handled = true;
                 bool click = down != null && !startedDrag && !didLongPress;
+                bool discard = click && crossDown && !MenuOpen && !IsDragging &&
+                    card.InCross(e.GetPosition(target)) && (panel.ToLocal(Screens.Cursor()) - down.Value).Length < 5;
+                bool copy = click && !crossDown;
                 bool commit = startedDrag && down != null &&
                     DragRoute.SortHere(down.Value, panel.ToLocal(Screens.Cursor()), panel.DipWidth) &&
                     (Native.GetAsyncKeyState(0x1B) & 0x8000) == 0;
@@ -123,7 +141,8 @@ namespace CordShelf
                 endPress();
                 endSort(commit);
                 target.ReleaseMouseCapture();
-                if (click) line.Copy(id);
+                if (discard) line.Cross(id);
+                else if (copy) line.Copy(id);
                 didLongPress = false;
             };
 
@@ -154,6 +173,7 @@ namespace CordShelf
             // Windows draws no preview for a plain file drag, so a ghost of
             // the photo follows the pointer. It ignores the mouse, so drop
             // targets underneath still see the drag.
+            if (card.Item.Thumb == null || card.Item.Falling) return;
             var ghost = new DragGhost(card.Item.Thumb);
             ghost.MoveToCursor();
             ghost.Show();
@@ -189,8 +209,10 @@ namespace CordShelf
             line.Prune();
         }
 
-        static void ShowMenu(FrameworkElement target, Line line, Guid id)
+        internal static ContextMenu BuildMenu(Line line, Guid id)
         {
+            var card = line.Find(id);
+            if (card == null || card.Falling) return null;
             var menu = new ContextMenu();
             Action<string, Action> add = (title, action) =>
             {
@@ -198,15 +220,18 @@ namespace CordShelf
                 item.Click += delegate { action(); };
                 menu.Items.Add(item);
             };
-            var card = line.Find(id);
-            if (card == null || card.Falling) return;
-            if (card.IsReference)
+            // Folder cards are shortcuts. Keep their actions separate from
+            // the image menu, including any future deletion commands.
+            if (card.Kind == CardKind.Folder)
             {
-                bool folder = card.Kind == CardKind.Folder;
+                add(Loc.L("Open in File Explorer", "Abrir en el Explorador", "在资源管理器中打开"), () => line.Open(id));
+                add(Loc.L("Take down", "Descolgar", "取下"), () => line.Drop(id));
+                return menu;
+            }
+            if (card.Kind == CardKind.File)
+            {
                 add(Loc.L("Copy path", "Copiar ruta", "复制路径"), () => line.CopyPath(id));
-                add(folder ? Loc.L("Copy folder", "Copiar carpeta", "复制文件夹") :
-                    Loc.L("Copy file", "Copiar archivo", "复制文件"), () => line.CopyFile(id));
-                if (folder) add(Loc.L("Open folder", "Abrir carpeta", "打开文件夹"), () => line.Open(id));
+                add(Loc.L("Copy file", "Copiar archivo", "复制文件"), () => line.CopyFile(id));
             }
             else
             {
@@ -221,7 +246,7 @@ namespace CordShelf
             }
             add(Loc.L("Show in Explorer", "Mostrar en el Explorador", "在资源管理器中显示"), () => line.Reveal(id));
             bool inInbox = line.IsOwn(id);
-            if (inInbox) add(Loc.L("Save to Desktop", "Guardar en el Escritorio", "保存到桌面"), () => line.SaveToDesktop(id));
+            if (line.CanSaveToDesktop(id)) add(Loc.L("Save to Desktop", "Guardar en el Escritorio", "保存到桌面"), () => line.SaveToDesktop(id));
             menu.Items.Add(new Separator());
             if (inInbox)
             {
@@ -231,18 +256,48 @@ namespace CordShelf
             {
                 add(Loc.L("Take down", "Descolgar", "取下"), () => line.Discard(id));
                 if (!card.IsReference)
-                    add(Loc.L("Move to Recycle Bin…", "Mover a la Papelera…", "移到回收站…"), () => line.RecycleOne(id));
+                    add(Loc.L("Move to Recycle Bin…", "Mover a la Papelera…", "移到回收站…"), delegate {
+                        // A WPF menu may raise Click before Closed releases MenuOpen.
+                        if (!menu.IsOpen && !MenuOpen) line.RecycleOne(id);
+                        else menu.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                            new Action(() => line.RecycleOne(id)));
+                    });
             }
 
+            return menu;
+        }
+
+        static void ShowMenu(FrameworkElement target, Line line, Guid id)
+        {
+            if (MenuOpen || IsDragging) return;
+            var menu = BuildMenu(line, id);
+            if (menu == null) return;
             // The line never takes focus; the menu needs it to close when you
             // click elsewhere.
             var src = PresentationSource.FromVisual(target) as HwndSource;
-            if (src != null) Native.SetForegroundWindow(src.Handle);
-            MenuOpen = true;
-            menu.Closed += delegate { MenuOpen = false; };
             menu.PlacementTarget = target;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-            menu.IsOpen = true;
+            OpenMenu(menu, target, src == null ? IntPtr.Zero : src.Handle);
+        }
+
+        internal static void OpenMenu(ContextMenu menu, FrameworkElement target, IntPtr handle)
+        {
+            if (MenuOpen || IsDragging || !target.IsLoaded) return;
+            if (handle != IntPtr.Zero) Native.SetForegroundWindow(handle);
+            RoutedEventHandler unload = delegate { menu.IsOpen = false; };
+            bool released = false;
+            Action release = delegate {
+                if (released) return;
+                released = true;
+                target.Unloaded -= unload;
+                MenuOpen = false;
+            };
+            menu.Closed += delegate { release(); };
+            target.Unloaded += unload;
+            MenuOpen = true;
+            try { menu.IsOpen = true; }
+            catch { release(); throw; }
+            finally { if (!menu.IsOpen) release(); }
         }
     }
 
